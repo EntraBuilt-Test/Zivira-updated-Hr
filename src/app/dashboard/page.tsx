@@ -305,7 +305,7 @@ export default function AdminDashboardPage() {
                     </div>
                     
                     <div className="flex items-center gap-space-sm justify-end">
-                      <span className="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-md text-label-md">{new Date(o.createdAt).toLocaleDateString()}</span>
+                      <span className="px-2.5 py-1 rounded-lg bg-surface-container-high text-on-surface font-label-md text-label-md">{new Date(o.submittedAt || new Date().toISOString()).toLocaleDateString()}</span>
                     </div>
                   </div>
                 ))

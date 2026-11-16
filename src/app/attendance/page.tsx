@@ -187,13 +187,6 @@ export default function AttendanceRegisterPage() {
             <span className="material-symbols-outlined text-[18px] text-on-surface-variant">upload_file</span>
             <span>{isImporting ? "Importing..." : "Import Biometric/CSV"}</span>
           </button>
-          <button
-            disabled
-            className="inline-flex items-center gap-space-xs px-3.5 py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-lg text-label-lg shadow-sm hover:bg-surface-container transition-all cursor-not-allowed opacity-50"
-          >
-            <span className="material-symbols-outlined text-[18px] text-tertiary">sync</span>
-            <span>Sync Readers</span>
-          </button>
         </div>
       </div>
 
@@ -210,9 +203,6 @@ export default function AttendanceRegisterPage() {
             </div>
           </div>
           <div className="flex items-center gap-space-sm self-end sm:self-auto flex-shrink-0">
-            <button className="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container transition-all">
-              Review Discrepancies
-            </button>
           </div>
         </div>
       )}
@@ -420,9 +410,6 @@ export default function AttendanceRegisterPage() {
                           <div className="flex items-center justify-end gap-1">
                             <button onClick={() => openEditor(emp.employeeCode)} className="px-2.5 py-1.5 rounded-lg text-primary font-label-md text-label-md hover:bg-surface-container transition-colors">
                               {record ? "Regularize" : "Add Punch"}
-                            </button>
-                            <button className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors">
-                              <span className="material-symbols-outlined text-[18px]">more_vert</span>
                             </button>
                           </div>
                         </td>

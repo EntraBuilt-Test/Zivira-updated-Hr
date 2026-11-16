@@ -100,6 +100,15 @@ export default function CompOffsPage() {
     return colors[sum % colors.length];
   }
 
+
+  // QA-43: KPI cards were fixed sample numbers; compute them from the real comp-off rows.
+  const nowMs = Date.now();
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const available = rows.filter((r) => r.status === "AVAILABLE");
+  const expiringSoon = available.filter((r) => r.expiresOn && new Date(r.expiresOn).getTime() - nowMs < 15 * 86400000);
+  const usedRows = rows.filter((r) => r.status === "USED");
+  const earnedThisMonth = rows.filter((r) => (r.earnedDate || "").slice(0, 7) === thisMonth).length;
+
   return (
     <div className="flex flex-col w-full">
       {/* Top Command Center Breadcrumb & Dynamic Header */}
@@ -134,14 +143,6 @@ export default function CompOffsPage() {
 
           {/* Action CTAs */}
           <div className="flex items-center gap-space-sm shrink-0 flex-wrap">
-            <button className="flex items-center gap-space-xs px-3.5 py-2 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-lg text-label-lg shadow-sm transition-all" type="button">
-              <span className="material-symbols-outlined text-[18px] text-on-surface-variant">download</span>
-              <span>Export Ledger (CSV)</span>
-            </button>
-            <button className="flex items-center gap-space-xs px-3.5 py-2 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-lg text-label-lg shadow-sm transition-all" type="button">
-              <span className="material-symbols-outlined text-[18px] text-on-surface-variant">history_toggle_off</span>
-              <span>Overtime Audit Logs</span>
-            </button>
             <button className="flex items-center gap-space-xs px-4 py-2 rounded-lg bg-primary-container text-on-primary font-label-lg text-label-lg shadow-md hover:bg-primary transition-all" onClick={() => document.getElementById('quick-grant-panel')?.scrollIntoView({ behavior: 'smooth' })} type="button">
               <span className="material-symbols-outlined text-[20px]">add</span>
               <span>+ Grant Comp-Off Credit</span>
@@ -160,14 +161,14 @@ export default function CompOffsPage() {
             <span className="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-md text-label-md font-semibold">Valid &amp; Redeemable</span>
           </div>
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-metric-xl text-metric-xl text-on-surface">142</span>
+            <span className="font-metric-xl text-metric-xl text-on-surface">{available.length}</span>
             <span className="font-headline-sm text-headline-sm text-on-surface-variant">Credits</span>
-            <span className="font-body-sm text-body-sm text-on-surface-variant ml-auto">(1,136 hrs)</span>
+            <span className="font-body-sm text-body-sm text-on-surface-variant ml-auto">({available.length * 8} hrs)</span>
           </div>
           <div className="flex items-center justify-between pt-space-xs text-on-surface-variant">
             <div className="flex items-center gap-1 font-body-sm text-body-sm text-secondary font-medium">
               <span className="material-symbols-outlined text-[16px]">trending_up</span>
-              <span>+18 credits earned this month</span>
+              <span>+{earnedThisMonth} credits earned this month</span>
             </div>
             {/* Sparkline indicator */}
             <svg className="w-16 h-5 text-secondary" fill="none" viewBox="0 0 60 20">
@@ -180,15 +181,15 @@ export default function CompOffsPage() {
         <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
           <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-primary-container"></div>
           <div className="flex items-center justify-between gap-2 mb-space-sm">
-            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Pending Grant Requests</span>
-            <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-md text-label-md font-semibold">Review Required</span>
+            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Expiring in 15 Days</span>
+            <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-md text-label-md font-semibold">Check</span>
           </div>
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-metric-xl text-metric-xl text-primary">5</span>
-            <span className="font-headline-sm text-headline-sm text-on-surface">Submissions</span>
+            <span className="font-metric-xl text-metric-xl text-primary">{expiringSoon.length}</span>
+            <span className="font-headline-sm text-headline-sm text-on-surface">Credits</span>
           </div>
           <div className="flex items-center justify-between pt-space-xs">
-            <span className="font-body-sm text-body-sm text-on-surface-variant">2 weekend sprint deployments</span>
+            <span className="font-body-sm text-body-sm text-on-surface-variant">Available credits close to expiry</span>
             <span className="flex h-2 w-2 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
@@ -200,15 +201,15 @@ export default function CompOffsPage() {
         <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
           <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-error"></div>
           <div className="flex items-center justify-between gap-2 mb-space-sm">
-            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Expiring Soon (&lt; 15 Days)</span>
-            <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md font-semibold">Urgent Action</span>
+            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Expired</span>
+            <span className="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md font-semibold">Lapsed</span>
           </div>
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-metric-xl text-metric-xl text-error">12</span>
+            <span className="font-metric-xl text-metric-xl text-error">{rows.filter((r) => r.status === "EXPIRED").length}</span>
             <span className="font-headline-sm text-headline-sm text-on-surface-variant">Credits</span>
           </div>
           <div className="flex items-center justify-between pt-space-xs font-body-sm text-body-sm text-on-surface-variant">
-            <span>Across 4 engineers</span>
+            <span>Across {new Set(rows.filter((r) => r.status === "EXPIRED").map((r) => r.employeeCode)).size} employees</span>
             <span className="text-error font-medium">Auto-forfeit rules</span>
           </div>
         </div>
@@ -217,13 +218,13 @@ export default function CompOffsPage() {
         <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
           <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
           <div className="flex items-center justify-between gap-2 mb-space-sm">
-            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Utilized This Quarter</span>
-            <span className="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-md text-label-md font-semibold">92% Satisfaction</span>
+            <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Utilized</span>
+            <span className="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed-variant font-label-md text-label-md font-semibold">Used</span>
           </div>
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-metric-xl text-metric-xl text-on-surface">86</span>
+            <span className="font-metric-xl text-metric-xl text-on-surface">{usedRows.length}</span>
             <span className="font-headline-sm text-headline-sm text-on-surface-variant">Credits</span>
-            <span className="font-body-sm text-body-sm text-on-surface-variant ml-auto">(688 hrs)</span>
+            <span className="font-body-sm text-body-sm text-on-surface-variant ml-auto">({usedRows.length * 8} hrs)</span>
           </div>
           <div className="flex items-center justify-between pt-space-xs font-body-sm text-body-sm text-on-surface-variant">
             <span>Redeemed via ESS Leave Module</span>
@@ -239,19 +240,13 @@ export default function CompOffsPage() {
             <span className="material-symbols-outlined text-[24px]">notification_important</span>
           </div>
           <div className="flex flex-col">
-            <span className="font-headline-sm text-headline-sm text-on-primary-fixed font-semibold">Q3 Expiring Credits Notice: 12 unredeemed comp-off credits will expire by Sep 30, 2026</span>
+            <span className="font-headline-sm text-headline-sm text-on-primary-fixed font-semibold">{expiringSoon.length} available comp-off credit(s) expire within 15 days</span>
             <p className="font-body-sm text-body-sm text-on-primary-fixed-variant">
               Under the 60-day company accrual policy, untouched compensatory credits will be forfeited unless extended by departmental heads.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-space-sm shrink-0">
-          <button className="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-primary font-label-md text-label-md hover:bg-surface-bright shadow-sm transition-all" type="button">
-            Send Reminder Notification
-          </button>
-          <button className="px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md hover:bg-primary shadow-sm transition-all" type="button">
-            Bulk Extend Validity (+30d)
-          </button>
         </div>
       </div>
 
@@ -318,13 +313,6 @@ export default function CompOffsPage() {
           </div>
           {/* Date Range Button */}
           <div className="md:col-span-2">
-            <button className="w-full h-10 px-3 flex items-center justify-between rounded-lg bg-surface-container-low text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors" type="button">
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="material-symbols-outlined text-[18px] text-on-surface-variant">calendar_today</span>
-                <span className="truncate">Last 90 Days</span>
-              </div>
-              <span className="material-symbols-outlined text-[18px] text-on-surface-variant">arrow_drop_down</span>
-            </button>
           </div>
         </div>
       </div>

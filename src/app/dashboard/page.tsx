@@ -76,10 +76,6 @@ export default function AdminDashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-space-sm flex-wrap">
-            <button className="group flex items-center gap-space-xs px-4 py-2.5 rounded-lg bg-surface-container-high text-on-surface font-label-lg text-label-lg hover:bg-surface-container-highest transition-all shadow-sm">
-              <span className="material-symbols-outlined text-[20px] text-on-surface-variant group-hover:scale-110 transition-transform">ios_share</span>
-              <span>Generate Reports</span>
-            </button>
             <Link href="/payroll/run" className="flex items-center gap-space-xs px-5 py-2.5 rounded-lg bg-gradient-to-r from-primary-container to-primary text-on-primary font-label-lg text-label-lg shadow-md hover:shadow-lg hover:brightness-105 active:scale-[0.98] transition-all">
               <span className="material-symbols-outlined text-[20px]">bolt</span>
               <span>Run Payroll</span>

@@ -43,17 +43,6 @@ export default function EmployeesPage() {
           </div>
           {/* Action Group */}
           <div className="flex flex-wrap items-center gap-space-sm">
-            <button
-              className="opacity-60 pointer-events-none flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container text-on-surface font-label-lg text-label-lg transition-all"
-              id="batch-action-button"
-            >
-              <span className="material-symbols-outlined text-[18px]">checklist</span>
-              <span>Batch Actions</span>
-            </button>
-            <button className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container text-on-surface font-label-lg text-label-lg hover:bg-surface-container-high transition-colors shadow-sm">
-              <span className="material-symbols-outlined text-[18px]">file_download</span>
-              <span>Export Directory</span>
-            </button>
             <div className="relative inline-flex">
               <Link
                 href="/employees/add"
@@ -86,11 +75,11 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                Core: <strong className="text-on-surface">210</strong> • Vendors: <strong className="text-on-surface">38</strong>
+                Active: <strong className="text-on-surface">{employees.filter((e) => e.status === "ACTIVE").length}</strong> • Inactive: <strong className="text-on-surface">{employees.filter((e) => e.status !== "ACTIVE").length}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5 font-label-md text-label-md text-secondary bg-secondary-container/30 px-2 py-0.5 rounded-full">
                 <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
-                +8 this mo
+                {employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === new Date().toISOString().slice(0, 7)).length} joined this month
               </span>
             </div>
           </div>
@@ -102,7 +91,7 @@ export default function EmployeesPage() {
                   Organization Spread
                 </span>
                 <span className="font-metric-xl text-metric-xl text-on-surface mt-1">
-                  6 Divisions
+                  {new Set(employees.map((e) => e.division).filter(Boolean)).size} Divisions
                 </span>
               </div>
               <div className="w-10 h-10 rounded-lg bg-tertiary-fixed flex items-center justify-center text-tertiary">
@@ -111,10 +100,10 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                BLR, Pune, HYD, Remote
+                {Array.from(new Set(employees.map((e) => e.state).filter(Boolean))).slice(0, 4).join(", ") || "—"}
               </span>
               <span className="font-label-md text-label-md text-tertiary bg-tertiary-fixed/60 px-2 py-0.5 rounded-full">
-                4 Global Hubs
+                {new Set(employees.map((e) => e.state).filter(Boolean)).size} States
               </span>
             </div>
           </div>
@@ -125,7 +114,7 @@ export default function EmployeesPage() {
                 <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">
                   Today's Presence
                 </span>
-                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">94.2%</span>
+                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">—</span>
               </div>
               <div className="w-10 h-10 rounded-lg bg-secondary-fixed/50 flex items-center justify-center text-secondary">
                 <span className="material-symbols-outlined text-[22px]">how_to_reg</span>
@@ -133,10 +122,10 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                232 check-ins registered
+                See Attendance screen
               </span>
               <span className="font-label-md text-label-md text-error bg-error-container/40 text-on-error-container px-2 py-0.5 rounded-full">
-                14 on leave
+                Live
               </span>
             </div>
           </div>
@@ -147,7 +136,7 @@ export default function EmployeesPage() {
                 <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">
                   Onboarding Queue
                 </span>
-                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">3 Joinees</span>
+                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">{employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === new Date().toISOString().slice(0, 7)).length} Joinees</span>
               </div>
               <div className="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
                 <span className="material-symbols-outlined text-[22px]">rocket_launch</span>
@@ -155,10 +144,10 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                Orientation schedule set
+                Joined this month
               </span>
               <span className="font-label-md text-label-md text-primary bg-primary-fixed px-2 py-0.5 rounded-full">
-                Target: Friday
+                Onboarding
               </span>
             </div>
           </div>

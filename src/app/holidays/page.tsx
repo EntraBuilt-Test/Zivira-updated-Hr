@@ -80,10 +80,6 @@ export default function HolidaysPage() {
           <p className="text-on-surface-variant font-body-lg mt-1">Manage state masters and holiday calendars for all branches.</p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="h-10 px-4 inline-flex items-center justify-center gap-2 rounded-lg font-label-lg font-semibold border border-surface-container-high bg-surface-container-lowest text-on-surface hover:bg-surface-container-low transition-colors shadow-sm">
-            <span className="material-symbols-outlined text-[20px]">download</span>
-            Export Policy
-          </button>
         </div>
       </div>
 

@@ -27,6 +27,18 @@ export default function LeaveManagementPage() {
 
   useEffect(() => { load(); }, []);
 
+  // QA-47: "Upcoming Holiday" was fixed text (Gandhi Jayanti, Oct 02); read the real holiday master.
+  const [nextHoliday, setNextHoliday] = useState<{ name: string; date: string } | null>(null);
+  useEffect(() => {
+    apiClient.holidays().then((res) => {
+      const today = new Date().toISOString().slice(0, 10);
+      const next = res.data
+        .filter((h) => h.status === "ACTIVE" && h.otherHolidayDate && h.otherHolidayDate.slice(0, 10) >= today)
+        .sort((x, y) => String(x.otherHolidayDate).localeCompare(String(y.otherHolidayDate)))[0];
+      if (next) setNextHoliday({ name: next.otherHolidayDescription || next.stateName, date: new Date(String(next.otherHolidayDate)).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) });
+    }).catch(() => { });
+  }, []);
+
   const handleApprove = async (id: string, name: string) => {
     try {
       await apiClient.approveLeave(id);
@@ -65,17 +77,6 @@ export default function LeaveManagementPage() {
         </div>
         {/* Actions */}
         <div className="flex items-center gap-space-sm self-start md:self-auto flex-wrap">
-          <button className="flex items-center gap-space-xs px-3.5 py-2 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container-high transition-colors shadow-sm font-label-lg text-label-lg">
-            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">calendar_month</span>
-            <span>Policy & Calendar</span>
-          </button>
-          <button className="flex items-center justify-center p-2 rounded-lg bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors shadow-sm" title="Export Leave Telemetry Report">
-            <span className="material-symbols-outlined text-[20px]">file_download</span>
-          </button>
-          <button className="flex items-center gap-space-xs px-4 py-2 rounded-lg bg-gradient-to-r from-primary-container to-primary text-on-primary hover:brightness-105 transition-all shadow-[0_4px_14px_rgba(255,107,53,0.3)] font-label-lg text-label-lg">
-            <span className="material-symbols-outlined text-[18px]">add_circle</span>
-            <span>Apply Leave on Behalf</span>
-          </button>
         </div>
       </div>
 
@@ -123,11 +124,11 @@ export default function LeaveManagementPage() {
           <div>
             <div className="flex items-center justify-between mb-space-sm">
               <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Upcoming Holiday</span>
-              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-surface-container-high text-tertiary">Gazetted</span>
+              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-surface-container-high text-tertiary">Holiday</span>
             </div>
             <div className="flex flex-col mb-1">
-              <span className="font-headline-sm text-headline-sm text-on-surface font-bold leading-snug truncate">Gandhi Jayanti</span>
-              <span className="font-label-md text-label-md text-tertiary font-semibold">Oct 02</span>
+              <span className="font-headline-sm text-headline-sm text-on-surface font-bold leading-snug truncate">{nextHoliday ? nextHoliday.name : "None scheduled"}</span>
+              <span className="font-label-md text-label-md text-tertiary font-semibold">{nextHoliday ? nextHoliday.date : "—"}</span>
             </div>
           </div>
         </div>
@@ -139,15 +140,15 @@ export default function LeaveManagementPage() {
               <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Availability Index</span>
               <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md">
                 <span className="material-symbols-outlined text-[14px]">trending_up</span>
-                +1.2%
+                Not tracked yet
               </span>
             </div>
             <div className="flex items-baseline gap-2 mb-2">
-              <span className="font-metric-xl text-metric-xl text-on-surface font-bold">94.4%</span>
-              <span className="font-body-sm text-body-sm text-on-surface-variant">High Band</span>
+              <span className="font-metric-xl text-metric-xl text-on-surface font-bold">—</span>
+              <span className="font-body-sm text-body-sm text-on-surface-variant"></span>
             </div>
             <div className="w-full bg-surface-container-high rounded-full h-2 overflow-hidden flex">
-              <div className="bg-secondary h-full rounded-full transition-all duration-500" style={{ width: '94.4%' }}></div>
+              <div className="bg-secondary h-full rounded-full transition-all duration-500" style={{ width: '0%' }}></div>
             </div>
           </div>
         </div>
@@ -203,10 +204,6 @@ export default function LeaveManagementPage() {
             </div>
             <div className="flex items-center gap-space-md text-on-surface-variant font-body-sm text-body-sm">
               <span className="hidden sm:inline">Priority Sorted: Earliest Departure Date First</span>
-              <button className="flex items-center gap-1 text-primary hover:underline font-label-md text-label-md">
-                <span className="material-symbols-outlined text-[16px]">done_all</span>
-                Bulk Approve Clean
-              </button>
             </div>
           </div>
 

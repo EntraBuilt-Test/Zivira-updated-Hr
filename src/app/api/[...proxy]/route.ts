@@ -30,7 +30,7 @@ export async function OPTIONS(req: NextRequest) {
 
 async function proxyRequest(req: NextRequest, params: { proxy: string[] }) {
   const url = new URL(req.url);
-  const backendUrl = `https://zivira-backend-7qkt.onrender.com/api/${params.proxy.join("/")}${url.search}`;
+  const backendUrl = `https://zivira-backend-swagger-ui.onrender.com/api/${params.proxy.join("/")}${url.search}`;
   
   const headers = new Headers(req.headers);
   headers.delete("host");

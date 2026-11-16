@@ -12,7 +12,7 @@
 // requireEmployee — see Zivira_HR_Client_Requirement_1B.docx "Employee
 // Login" flow.
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://zivira-backend-7qkt.onrender.com/api";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "https://zivira-backend-swagger-ui.onrender.com/api";
 const TOKEN_KEY = "zivira.hr.token";
 const USER_KEY = "zivira.hr.user";
 

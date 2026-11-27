@@ -379,6 +379,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiEnve
     ...init,
     headers: {
       "Content-Type": "application/json",
+      // Marks the call as coming from the HR app: the backend only lets the
+      // HR app add / edit / resign employees (Admin is view-only).
+      "X-Zivira-App": "hr",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers
     }
@@ -408,6 +411,15 @@ export const apiClient = {
   employees: () => request<Employee[]>("/company/employees"),
   createEmployee: (input: Omit<Employee, "id" | "status"> & { status?: "ACTIVE" | "INACTIVE" }) =>
     request<Employee>("/company/employees", { method: "POST", body: JSON.stringify(input) }),
+  // Field Force Employees tab (moved from Admin).
+  updateEmployee: (employeeCode: string, body: Record<string, unknown>) =>
+    request<Employee & { relinked?: number }>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  resignEmployee: (employeeCode: string, leftDate: string) =>
+    request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
+  resetEmployeeLogin: (employeeCode: string) =>
+    request<{ username: string; password: string; created: boolean }>(`/company/employees/${encodeURIComponent(employeeCode)}/reset-login`, { method: "POST" }),
+  masterRecords: (key: string) =>
+    request<Array<{ id: string } & Record<string, unknown>>>(`/company/masters/${encodeURIComponent(key)}`),
 
   salaryStructures: (employeeCode?: string) =>
     request<SalaryStructure[]>(`/company/salary-structures${employeeCode ? `?employeeCode=${employeeCode}` : ""}`),

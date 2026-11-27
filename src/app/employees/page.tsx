@@ -125,11 +125,11 @@ function Select({ value, options, onChange, placeholder, disabled }: { value: st
 const asOpts = (list: string[]): Opt[] => list.map((v) => ({ value: v, label: v }));
 
 type Form = {
-  employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string;
+  employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string; personalEmail: string;
   designation: string; division: string; region: string; reportingManager: string; hq: string; department: string; drivingLicense: string; employmentStatus: string;
 };
 const BLANK: Form = {
-  employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "",
+  employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "", personalEmail: "",
   designation: "Medical Representative", division: "Zivira", region: "Tamil Nadu", reportingManager: "", hq: "", department: "Sales", drivingLicense: "", employmentStatus: "PROBATION"
 };
 
@@ -268,7 +268,7 @@ export default function EmployeesPage() {
     const designation = DESIGNATION_TO_ROLE[s(e.designation)] ? s(e.designation) : ROLE_TO_DESIGNATION[s(e.role)] ?? s(e.designation);
     setForm({
       employeeCode: s(e.employeeCode), name: s(e.name), gender: s(e.gender) || "Male", dob: dateOnly(e.dob), joinDate: dateOnly(e.joinDate),
-      phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), designation, division: s(e.division) || "Zivira",
+      phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), personalEmail: s(e.personalEmail), designation, division: s(e.division) || "Zivira",
       region: regionOf(e) || "Tamil Nadu", reportingManager: s(e.reportingManager), hq: s(e.territory), department: s(e.department) || "Sales",
       drivingLicense: s(e.drivingLicense), employmentStatus: s(e.employmentStatus) || "PROBATION"
     });
@@ -284,7 +284,7 @@ export default function EmployeesPage() {
     if (form.secondaryPhone && !/^\d{10}$/.test(form.secondaryPhone)) return setFormError("Secondary Mobile Number must be 10 digits.");
     const body: Record<string, unknown> = {
       name: form.name.trim(), gender: form.gender, dob: form.dob || null, joinDate: form.joinDate || null,
-      phone: form.phone.trim() || null, secondaryPhone: form.secondaryPhone.trim() || null, email: form.email.trim() || null,
+      phone: form.phone.trim() || null, secondaryPhone: form.secondaryPhone.trim() || null, email: form.email.trim() || null, personalEmail: form.personalEmail.trim() || null,
       designation: form.designation, division: form.division, state: form.region, territory: form.hq, department: form.department,
       role: DESIGNATION_TO_ROLE[form.designation] ?? "OTHER", drivingLicense: form.drivingLicense.trim() || undefined, employmentStatus: form.employmentStatus
     };
@@ -401,16 +401,12 @@ export default function EmployeesPage() {
               {addMenuOpen && (
                 <div className="absolute right-0 top-full mt-1 z-50 w-72 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700" style={{ borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.1)", padding: "6px 0" }}>
                   <button type="button" className="block w-full text-left hover:bg-gray-100 dark:hover:bg-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => { setAddMenuOpen(false); openAdd(); }}>
-                    <div className="font-semibold text-gray-900 dark:text-gray-100">Add Field Force Employee</div>
-                    <div className="text-[11px] text-gray-500">MR / managers - auto code, manager, HQ, login</div>
+                    <div className="font-semibold text-gray-900 dark:text-gray-100">Add Employee</div>
+                    <div className="text-[11px] text-gray-500">One employee - auto code, manager, HQ, login</div>
                   </button>
-                  <Link href="/employees/add" className="block hover:bg-gray-100 dark:hover:bg-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => setAddMenuOpen(false)}>
-                    <div className="font-semibold text-gray-900 dark:text-gray-100">Add Employee (Onboarding form)</div>
-                    <div className="text-[11px] text-gray-500">Full HR onboarding with personal email</div>
-                  </Link>
-                  <Link href="/employees/bulk-upload" className="block hover:bg-gray-100 dark:hover:bg-gray-800 border-t border-gray-100 dark:border-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => setAddMenuOpen(false)}>
+                  <Link href="/employees/bulk-upload" className="block hover:bg-gray-100 dark:hover:bg-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => setAddMenuOpen(false)}>
                     <div className="font-semibold text-gray-900 dark:text-gray-100">Bulk Upload (Excel)</div>
-                    <div className="text-[11px] text-gray-500">Employees (Salesforce), Leave and Holiday uploads</div>
+                    <div className="text-[11px] text-gray-500">Many employees at once - Employees, Leave, Holiday</div>
                   </Link>
                 </div>
               )}
@@ -527,7 +523,7 @@ export default function EmployeesPage() {
             <div>
               <div className="font-semibold mb-1">Moved to HR (this Employee Directory)</div>
               <ul className="list-disc pl-5 space-y-0.5">
-                <li>Add Employee → "Add Field Force Employee"</li>
+                <li>Add Employee (one form for everyone)</li>
                 <li>Edit employee details (new) - ⋮ menu</li>
                 <li>Mark Resigned - ⋮ menu</li>
                 <li>Complete details (code-pending managers)</li>
@@ -747,6 +743,7 @@ export default function EmployeesPage() {
             <Field label="Mobile Number"><input required={formMode === "add"} inputMode="numeric" maxLength={10} className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder="9876543210" /></Field>
             <Field label="Secondary Mobile Number"><input inputMode="numeric" maxLength={10} className={inputCls} value={form.secondaryPhone} onChange={(e) => setForm({ ...form, secondaryPhone: e.target.value.replace(/\D/g, "") })} placeholder="Optional" /></Field>
             <Field label="Email ID"><input type="email" required={formMode === "add"} className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="rahul@example.com" /></Field>
+            <Field label="Personal Email (optional)"><input type="email" className={inputCls} value={form.personalEmail} onChange={(e) => setForm({ ...form, personalEmail: e.target.value })} placeholder="name@gmail.com" /></Field>
             <Field label="Designation"><Select value={form.designation} options={DESIGNATIONS} onChange={(v) => setForm({ ...form, designation: v })} /></Field>
             <Field label="Division"><Select value={form.division} options={asOpts(divisionNames.includes(form.division) || !form.division ? divisionNames : [...divisionNames, form.division])} onChange={(v) => setForm({ ...form, division: v, hq: "" })} /></Field>
             <Field label="Region"><Select value={form.region} options={asOpts(regionOptions.includes(form.region) ? regionOptions : [...regionOptions, form.region])} onChange={(v) => setForm({ ...form, region: v, reportingManager: "", hq: "" })} /></Field>

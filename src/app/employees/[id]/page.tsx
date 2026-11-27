@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState, use } from "react";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { apiClient, addSavedCredential, type Employee, type Onboarding, type Attendance, type LeaveApplication } from "@/lib/api-client";
 
 export default function EmployeeProfilePage({ params }: { params: Promise<{ id: string }> }) {
   // In Next.js 15+, params is a Promise in client components and must be unwrapped
   const { id: employeeId } = use(params);
+  const router = useRouter();
 
   const [activeTab, setActiveTab] = useState("Overview");
   const [employee, setEmployee] = useState<Employee | null>(null);
@@ -170,7 +172,17 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
       )}
 
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-200">Employee Profile</h1>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? router.back() : router.push("/employees"))}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            title="Back to Employee Directory"
+          >
+            <span aria-hidden>←</span> Back
+          </button>
+          <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-200">Employee Profile</h1>
+        </div>
         <div className="flex gap-3">
           {!onboarding ? (
             <button

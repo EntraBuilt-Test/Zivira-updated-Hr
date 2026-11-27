@@ -393,6 +393,48 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiEnve
   return payload as ApiEnvelope<T>;
 }
 
+export type HrUploadResult = {
+  fileName: string; total: number; ok: number; failed: number; inserted: number; updated: number; skipped: number; deactivated: number;
+  uploaded: boolean; outcome: string; fileErrors: string[]; warnings?: { row: number; reason: string }[];
+  autoCreatedManagers?: { code: string; name: string; role: string }[]; mergedManagers?: { code: string; name: string }[];
+};
+export type HrUploadLogRow = {
+  id: string; fileName: string; uploadedAt: string; uploadedBy: string; read: number; inserted: number; updated: number;
+  success: number; rejected: number; note: string; topReason: string; topReasonRows: number;
+};
+
+// Multipart upload (no JSON Content-Type) with the same token + HR app header.
+async function uploadForm<T>(path: string, file: File, fields: Record<string, string>): Promise<ApiEnvelope<T>> {
+  const token = getToken();
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append("file", file);
+  const res = await fetch(`${API_BASE_URL}${path}`, { method: "POST", headers: { "X-Zivira-App": "hr", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload?.error?.message ?? "Upload failed");
+  return payload as ApiEnvelope<T>;
+}
+
+// Downloads a file (Excel template / not-uploaded list) and saves it in the browser.
+async function downloadFile(path: string, query: Record<string, string>, fileName: string) {
+  const token = getToken();
+  const qs = new URLSearchParams(query).toString();
+  const res = await fetch(`${API_BASE_URL}${path}${qs ? `?${qs}` : ""}`, { headers: { "X-Zivira-App": "hr", ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  if (!res.ok) {
+    let message = "Download failed";
+    try { message = (await res.json())?.error?.message ?? message; } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 export const apiClient = {
   login: (username: string, password: string, portal: Portal = "COMPANY_ADMIN") =>
     request<{ token: string; user: Record<string, unknown> }>("/auth/login", {
@@ -418,6 +460,15 @@ export const apiClient = {
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>
     request<{ username: string; password: string; created: boolean }>(`/company/employees/${encodeURIComponent(employeeCode)}/reset-login`, { method: "POST" }),
+  // Change Password (moved from Admin -> Options). Old password must match.
+  changeEmployeePassword: (employeeCode: string, oldPassword: string, newPassword: string) =>
+    request<{ success?: boolean }>("/company/masters/optionsChangePassword/action/reset", { method: "POST", body: JSON.stringify({ employeeCode, oldPassword, newPassword }) }),
+  // Bulk uploads moved from Admin: field-force (employees), leave-bulk-upload, holiday-fixation.
+  uploadToolImport: (key: string, file: File, fields: Record<string, string> = {}) => uploadForm<HrUploadResult>(`/company/upload-tools/${key}/import`, file, fields),
+  uploadToolTemplate: (key: string, query: Record<string, string>, fileName: string) => downloadFile(`/company/upload-tools/${key}/template`, query, fileName),
+  uploadLog: (key: string) => request<HrUploadLogRow[]>(`/company/upload-tools/${key}/uploads`),
+  uploadLogNotUploaded: (key: string, id: string, fileName: string) =>
+    downloadFile(`/company/upload-tools/${key}/uploads/${id}/not-uploaded`, {}, `Not_Uploaded_List_${fileName.replace(/\.[^.]+$/, "")}.xlsx`),
   masterRecords: (key: string) =>
     request<Array<{ id: string } & Record<string, unknown>>>(`/company/masters/${encodeURIComponent(key)}`),
 

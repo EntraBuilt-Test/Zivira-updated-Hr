@@ -1,0 +1,195 @@
+"use client";
+
+// Bulk Upload -- moved here from the Admin app (Upload menu). HR uploads the
+// employee (Salesforce), leave and holiday Excel files. Same backend upload
+// tools as before; the backend now accepts these three only from HR.
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
+
+type ToolKey = "field-force" | "leave-bulk-upload" | "holiday-fixation";
+const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
+  {
+    key: "field-force", tab: "Employees (Salesforce)", title: "Salesforce Upload - add / update employees", sheet: "UPL_SalesForce",
+    notes: [
+      "Sheet name must be 'UPL_SalesForce' (download the format below).",
+      "New employees get a login automatically: username = employee code (small letters), password = Zivirachennai.",
+      "Reporting Manager can be the manager's employee code or exact name.",
+      "Don't use special formats (colours, merged cells) in the Excel file."
+    ]
+  },
+  {
+    key: "leave-bulk-upload", tab: "Leave Upload", title: "Leave Upload - opening leave balances", sheet: "Leave_Upload",
+    notes: ["Sheet name must be 'Leave_Upload'.", "Choose the Financial Year before uploading."]
+  },
+  {
+    key: "holiday-fixation", tab: "Holiday Upload", title: "Holiday Fixation Bulk Upload", sheet: "UPL_Holiday_Fixation",
+    notes: ["Sheet name must be 'UPL_Holiday_Fixation'.", "Date format must be YYYY-MM-DD.", "Don't use special formats in the Excel file."]
+  }
+];
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const fmtTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const curFy = () => { const n = new Date(); return n.getMonth() >= 3 ? n.getFullYear() : n.getFullYear() - 1; };
+const ORANGE = "#ea580c";
+
+function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<HrUploadResult | null>(null);
+  const [err, setErr] = useState("");
+  const [deactivate, setDeactivate] = useState(false);
+  const [fy, setFy] = useState(curFy());
+  const [history, setHistory] = useState<HrUploadLogRow[] | null>(null);
+  const [histErr, setHistErr] = useState("");
+
+  async function loadHistory() {
+    try { const r = await apiClient.uploadLog(tool.key); setHistory(r.data); setHistErr(""); }
+    catch (e) { setHistErr(e instanceof Error ? e.message : "Could not load the upload history"); }
+  }
+  useEffect(() => { void loadHistory(); }, [tool.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function upload() {
+    if (!file) { setErr("Choose the Excel file first"); return; }
+    if (deactivate && !window.confirm("Deactivate Existing is ticked: every employee NOT in this file will be made inactive and lose their login. Continue?")) return;
+    setBusy(true); setErr(""); setResult(null);
+    const fields: Record<string, string> = {};
+    if (deactivate) fields.deactivate = "true";
+    if (tool.key === "leave-bulk-upload") fields.fy = String(fy);
+    try {
+      const r = await apiClient.uploadToolImport(tool.key, file, fields);
+      setResult(r.data);
+      if (r.data.uploaded) { setFile(null); setFileKey((k) => k + 1); setDeactivate(false); }
+    } catch (e) { setErr(e instanceof Error ? e.message : "Upload failed"); }
+    finally { setBusy(false); void loadHistory(); }
+  }
+  const dl = (p: Promise<unknown>) => p.catch((e) => setErr(e instanceof Error ? e.message : "Download failed"));
+  const good = result && !err && result.uploaded && result.failed === 0 && !result.fileErrors.length;
+  const statusText = err || (result ? (result.fileErrors.length ? `Upload failed - ${result.fileErrors[0]}` : result.outcome) : "");
+  const years = [curFy() - 2, curFy() - 1, curFy(), curFy() + 1];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6">
+        <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-4">{tool.title}</h2>
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="flex flex-col gap-4">
+            {tool.key === "leave-bulk-upload" && (
+              <label className="flex flex-col gap-1 text-sm font-medium text-gray-600">
+                Financial Year
+                <select className="h-10 px-3 rounded-md border border-gray-300 bg-white text-sm w-48" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
+                  {years.map((y) => <option key={y} value={y}>{y}-{String(y + 1).slice(2)}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="flex flex-col gap-1 text-sm font-medium text-gray-600">
+              Excel file
+              <input
+                key={fileKey}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); setErr(""); }}
+                className="text-sm file:mr-3 file:px-4 file:py-1.5 file:rounded-md file:border file:border-orange-500 file:bg-orange-50 file:text-orange-700 file:font-semibold file:cursor-pointer"
+              />
+            </label>
+            {tool.key === "field-force" && (
+              <label className="flex items-center gap-2 text-sm" style={{ color: "#b91c1c" }}>
+                <input type="checkbox" checked={deactivate} onChange={(e) => setDeactivate(e.target.checked)} />
+                Deactivate existing employees who are not in this file (use with care)
+              </label>
+            )}
+            <div className="flex gap-3 items-center">
+              <button type="button" disabled={busy} onClick={() => void upload()} className="px-6 h-10 rounded-md text-white text-sm font-semibold disabled:opacity-60" style={{ background: ORANGE }}>
+                {busy ? "Uploading..." : "Upload"}
+              </button>
+              <button type="button" onClick={() => dl(apiClient.uploadToolTemplate(tool.key, {}, `${tool.sheet}.xlsx`))} className="px-4 h-10 rounded-md border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                Download Excel format
+              </button>
+            </div>
+          </div>
+          <div className="rounded-lg border p-4 text-sm" style={{ borderColor: "#fdba74", background: "#fff7ed", color: "#431407" }}>
+            <div className="font-semibold mb-1" style={{ color: "#9a3412" }}>Note</div>
+            <ol className="list-decimal pl-5 space-y-1">{tool.notes.map((n) => <li key={n}>{n}</li>)}</ol>
+          </div>
+        </div>
+        {statusText && (
+          <div className="mt-4 text-center font-bold" style={{ color: good ? "#067a06" : "#e00000" }}>
+            {statusText}
+            {result?.autoCreatedManagers?.length ? (
+              <div className="text-xs font-normal text-gray-500 mt-1">
+                {result.autoCreatedManagers.length} manager(s) auto-created with code pending ({result.autoCreatedManagers.map((m) => `${m.code} ${m.name}`).join("; ")}). Complete them from Employee Directory → ⋮ → Complete details.
+              </div>
+            ) : null}
+            {result?.mergedManagers?.length ? (
+              <div className="text-xs font-normal text-gray-500 mt-1">{result.mergedManagers.length} pending manager(s) completed by this file.</div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+        <div className="px-5 py-3 font-semibold text-gray-900 dark:text-white border-b border-gray-200 dark:border-gray-800">Upload History</div>
+        {histErr && <div className="px-5 py-2 text-sm" style={{ color: "#e00000" }}>{histErr}</div>}
+        <div className="overflow-auto" style={{ maxHeight: 420 }}>
+          <table className="w-full border-collapse text-sm">
+            <thead className="sticky top-0">
+              <tr>{["S.No", "Uploaded Time", "File Name", "Records", "Reason", "Uploaded by", "Not Uploaded List"].map((h) => <th key={h} className="text-left px-3 py-2 bg-gray-50 border-b border-gray-200 whitespace-nowrap font-semibold text-gray-700">{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {history && history.length === 0 && <tr><td colSpan={7} className="text-center text-gray-400 py-6">No uploads yet</td></tr>}
+              {(history ?? []).map((h, i) => (
+                <tr key={h.id} className="border-b border-gray-100 hover:bg-gray-50">
+                  <td className="px-3 py-2 text-center">{i + 1}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{fmtTime(h.uploadedAt)}</td>
+                  <td className="px-3 py-2 break-all">{h.fileName}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span className="inline-block px-2 rounded-full text-xs font-semibold" style={{ background: "#dcfce7", color: "#166534" }}>Success: {h.success}</span>{" "}
+                    <span className="inline-block px-2 rounded-full text-xs font-semibold" style={{ background: "#fee2e2", color: "#991b1b" }}>Rejected: {h.rejected}</span>
+                  </td>
+                  <td className="px-3 py-2" style={{ color: h.topReason ? "#991b1b" : undefined }}>{h.topReason || "-"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{h.uploadedBy}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    {h.rejected > 0 ? <button type="button" className="underline text-blue-600" onClick={() => dl(apiClient.uploadLogNotUploaded(tool.key, h.id, h.fileName))}>Not Uploaded List</button> : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function BulkUploadPage() {
+  const [active, setActive] = useState<ToolKey>("field-force");
+  const tool = TOOLS.find((t) => t.key === active)!;
+  return (
+    <div className="flex flex-col w-full gap-5">
+      <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: ORANGE }}>Moved from Admin</span>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Bulk Upload</h1>
+          <p className="text-sm text-gray-500">Upload employees, leave balances and holidays from Excel. Admin can no longer do these uploads.</p>
+        </div>
+        <Link href="/employees" className="px-4 h-10 inline-flex items-center rounded-md border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">← Back to Employee Directory</Link>
+      </div>
+      <div className="flex gap-1 border-b border-gray-200 dark:border-gray-800">
+        {TOOLS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setActive(t.key)}
+            className="px-4 py-2.5 text-sm font-semibold -mb-px"
+            style={active === t.key ? { color: ORANGE, borderBottom: `2px solid ${ORANGE}` } : { color: "#6b7280", borderBottom: "2px solid transparent" }}
+          >
+            {t.tab}
+          </button>
+        ))}
+      </div>
+      <ToolPanel key={tool.key} tool={tool} />
+    </div>
+  );
+}

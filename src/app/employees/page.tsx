@@ -1,21 +1,366 @@
 "use client";
 
+// Employee Directory. Field-force employee work moved here from the Admin
+// app: HR adds, edits, resigns and resets logins; the Admin app now only
+// views employees. The backend accepts these changes only from the HR app
+// (see the "X-Zivira-App: hr" header in lib/api-client.ts).
+
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, type Employee } from "@/lib/api-client";
+
+const DESIGNATION_TO_ROLE: Record<string, string> = {
+  "Medical Representative": "MR",
+  "Area Sales Manager": "ABM",
+  "Regional Sales Manager": "RBM",
+  "Zonal Sales Manager": "ZBM",
+  "Product Manager": "OTHER",
+  "Finance Executive": "OTHER",
+  "HR Executive": "OTHER"
+};
+const ROLE_TO_DESIGNATION: Record<string, string> = { MR: "Medical Representative", SR_MR: "Medical Representative", ABM: "Area Sales Manager", RBM: "Regional Sales Manager", ZBM: "Zonal Sales Manager" };
+const MANAGER_ROLES = new Set(["ABM", "RBM", "ZBM", "NBH", "BH"]);
+const BASE_REGIONS = ["Tamil Nadu", "Kerala", "Karnataka", "Andhra Pradesh", "Telangana", "Maharashtra", "Gujarat", "Delhi"];
+const DEFAULT_DIVISIONS = ["Astra", "Aura", "Zivira"];
+const DEPARTMENTS = ["Sales", "Marketing", "Medical Affairs", "Production", "Quality Assurance (QA)", "Quality Control (QC)", "Research & Development (R&D)"];
+type Opt = { value: string; label: string };
+const DESIGNATIONS: Opt[] = [
+  { value: "Medical Representative", label: "Medical Representative (MR)" },
+  { value: "Area Sales Manager", label: "Area Sales Manager (ASM)" },
+  { value: "Regional Sales Manager", label: "Regional Sales Manager (RSM)" },
+  { value: "Zonal Sales Manager", label: "Zonal Sales Manager (ZSM)" },
+  { value: "Product Manager", label: "Product Manager" },
+  { value: "Finance Executive", label: "Finance Executive" },
+  { value: "HR Executive", label: "HR Executive" }
+];
+const EMPLOYMENT_STATUS: Opt[] = [
+  { value: "PROBATION", label: "Probation" },
+  { value: "TRAINEE", label: "Trainee" },
+  { value: "CONFIRMED", label: "Confirmed" }
+];
+const labelOf = (list: Opt[], v: string) => list.find((o) => o.value === v)?.label ?? v;
+const lc = (v: unknown) => String(v ?? "").trim().toLowerCase();
+const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const dateOnly = (v: unknown) => (v ? String(v).slice(0, 10) : "");
+function showDate(v: unknown) {
+  const d = dateOnly(v);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "—";
+  const [y, m, dd] = d.split("-");
+  return `${dd}-${m}-${y}`;
+}
+
+// Next employee code = most common code pattern + (highest number + 1), same zero padding.
+function nextEmployeeCode(list: Employee[]): string {
+  const groups = new Map<string, { count: number; max: number; width: number }>();
+  const taken = new Set<string>();
+  for (const e of list) {
+    const code = s(e.employeeCode).trim().toUpperCase();
+    if (!code) continue;
+    taken.add(code);
+    if (e.codePending || code.startsWith("MGR-PENDING")) continue;
+    const m = /^(.*?)(\d+)$/.exec(code);
+    if (!m) continue;
+    const g = groups.get(m[1]) ?? { count: 0, max: 0, width: 0 };
+    g.count += 1;
+    g.max = Math.max(g.max, Number(m[2]));
+    g.width = Math.max(g.width, m[2].length);
+    groups.set(m[1], g);
+  }
+  let prefix = "E";
+  let best = { count: 0, max: 0, width: 3 };
+  for (const [p, g] of groups) if (g.count > best.count) { prefix = p; best = g; }
+  let n = best.max + 1;
+  let code = prefix + String(n).padStart(best.width, "0");
+  while (taken.has(code)) { n += 1; code = prefix + String(n).padStart(best.width, "0"); }
+  return code;
+}
+
+// Dropdown with the same look as the Admin column-filter menu: white rounded
+// list, selected row light orange with orange text and an orange left bar.
+function Select({ value, options, onChange, placeholder, disabled }: { value: string; options: Opt[]; onChange: (v: string) => void; placeholder?: string; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  const current = options.find((o) => o.value === value);
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        className="w-full h-10 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-left flex items-center justify-between focus:outline-none focus:border-orange-500 disabled:opacity-60"
+        style={open ? { borderColor: "#f97316", boxShadow: "0 0 0 2px rgba(249,115,22,0.15)" } : undefined}
+      >
+        <span className={`truncate ${current ? "text-gray-900 dark:text-gray-100" : "text-gray-400"}`}>{current?.label || placeholder || "Select"}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 z-50 mt-1 min-w-full w-max max-w-[420px] overflow-y-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700" style={{ maxHeight: 320, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.1)", padding: "6px 0" }}>
+          {options.length === 0 ? <div className="px-4 py-2 text-sm text-gray-400">No options</div> : null}
+          {options.map((o) => {
+            const sel = o.value === value;
+            return (
+              <button
+                key={o.value + o.label}
+                type="button"
+                onClick={() => { onChange(o.value); setOpen(false); }}
+                className={`block w-full text-left ${sel ? "" : "hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100"}`}
+                style={{ padding: "8px 16px", fontSize: 13, borderLeft: sel ? "3px solid #f97316" : "3px solid transparent", background: sel ? "rgba(249,115,22,0.1)" : undefined, color: sel ? "#f97316" : undefined, fontWeight: sel ? 600 : 400 }}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const asOpts = (list: string[]): Opt[] => list.map((v) => ({ value: v, label: v }));
+
+type Form = {
+  employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string;
+  designation: string; division: string; region: string; reportingManager: string; hq: string; department: string; drivingLicense: string; employmentStatus: string;
+};
+const BLANK: Form = {
+  employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "",
+  designation: "Medical Representative", division: "Zivira", region: "Tamil Nadu", reportingManager: "", hq: "", department: "Sales", drivingLicense: "", employmentStatus: "PROBATION"
+};
+
+function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-sm font-medium text-gray-600 dark:text-gray-300">{label}</label>
+      {children}
+      {hint}
+    </div>
+  );
+}
+const inputCls = "w-full h-10 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:border-orange-500";
+
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+      <div className={`bg-white dark:bg-gray-900 rounded-xl shadow-2xl w-full ${wide ? "max-w-3xl" : "max-w-md"} max-h-[90vh] flex flex-col`}>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white">{title}</h2>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700 text-xl leading-none" aria-label="Close">×</button>
+        </div>
+        <div className="overflow-y-auto px-6 py-5">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [hqMaster, setHqMaster] = useState<Record<string, unknown>[]>([]);
+  const [divisionNames, setDivisionNames] = useState<string[]>(DEFAULT_DIVISIONS);
+  const [showChanges, setShowChanges] = useState(true);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [divisionFilter, setDivisionFilter] = useState("ALL");
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [rowMenu, setRowMenu] = useState<{ code: string; top: number; right: number } | null>(null);
 
+  const [formMode, setFormMode] = useState<"add" | "edit" | null>(null);
+  const [form, setForm] = useState<Form>({ ...BLANK });
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  const [completeFor, setCompleteFor] = useState<Employee | null>(null);
+  const [cf, setCf] = useState({ employeeCode: "", name: "", designation: "", territory: "", phone: "", email: "" });
+  const [resignFor, setResignFor] = useState<Employee | null>(null);
+  const [resignDate, setResignDate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pwFor, setPwFor] = useState<Employee | null>(null);
+  const [pw, setPw] = useState({ old: "Zivirachennai", next: "", confirm: "" });
+  const [pwError, setPwError] = useState("");
+  const [loginInfo, setLoginInfo] = useState<{ name: string; username: string; password: string; created: boolean } | null>(null);
+
+  async function load() {
+    setLoading(true); setError("");
+    try { const res = await apiClient.employees(); setEmployees(res.data); }
+    catch (e) { setError(e instanceof Error ? e.message : "Unable to load employees"); }
+    finally { setLoading(false); }
+  }
+  async function loadMasters() {
+    try {
+      const res = await apiClient.masterRecords("territoryHqMaster");
+      setHqMaster((res.data ?? []).filter((r) => lc(r.status || "ACTIVE") !== "inactive"));
+    } catch { setHqMaster([]); }
+    try {
+      const res = await apiClient.masterRecords("divisionMaster");
+      const names = Array.from(new Set((res.data ?? []).filter((r) => lc(r.status || "ACTIVE") !== "inactive").map((r) => s(r.divisionName).trim()).filter(Boolean)));
+      if (names.length) setDivisionNames(names);
+    } catch { /* keep defaults */ }
+  }
+  useEffect(() => { void load(); void loadMasters(); }, []);
+
+  const byCode = useMemo(() => new Map(employees.map((e) => [s(e.employeeCode), e])), [employees]);
+  const hqState = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of hqMaster) if (r.headquartersName && r.state) m.set(lc(r.headquartersName), s(r.state));
+    return m;
+  }, [hqMaster]);
+  const regionOf = (e: Employee) => s(e.state) || hqState.get(lc(e.territory)) || "";
+  const regionOptions = useMemo(() => {
+    const extra = [...hqMaster.map((r) => s(r.state)), ...employees.map((e) => s(e.state))].map((v) => v.trim()).filter((v) => v && !BASE_REGIONS.some((b) => lc(b) === lc(v)));
+    return [...BASE_REGIONS, ...Array.from(new Set(extra)).sort()];
+  }, [hqMaster, employees]);
+  const allManagers = useMemo(() => employees.filter((e) => MANAGER_ROLES.has(s(e.role).toUpperCase()) && e.status !== "INACTIVE" && !e.codePending && e.employeeCode !== form.employeeCode), [employees, form.employeeCode]);
+  const regionManagers = useMemo(() => allManagers.filter((e) => lc(regionOf(e)) === lc(form.region)), [allManagers, form.region, hqState]); // eslint-disable-line react-hooks/exhaustive-deps
+  const managerList = regionManagers.length ? regionManagers : allManagers;
+  const hqOptions = useMemo(() => {
+    const inRegion = hqMaster.filter((r) => lc(r.state) === lc(form.region));
+    const inDivision = inRegion.filter((r) => !r.division || lc(r.division) === lc(form.division));
+    const pick = inDivision.length ? inDivision : inRegion.length ? inRegion : hqMaster;
+    let names = pick.map((r) => s(r.headquartersName).trim()).filter(Boolean);
+    if (!names.length) names = employees.map((e) => s(e.territory).trim()).filter((v) => v && v !== "Pending");
+    if (form.hq && !names.includes(form.hq)) names.push(form.hq);
+    return Array.from(new Set(names)).sort();
+  }, [hqMaster, employees, form.region, form.division, form.hq]);
+
+  const rows = useMemo(() => {
+    const q = lc(search);
+    return employees
+      .filter((e) => {
+        if (statusFilter === "ACTIVE" && e.status !== "ACTIVE") return false;
+        if (statusFilter === "INACTIVE" && e.status === "ACTIVE") return false;
+        if (["PROBATION", "TRAINEE", "CONFIRMED"].includes(statusFilter) && (e.status !== "ACTIVE" || s(e.employmentStatus) !== statusFilter)) return false;
+        if (divisionFilter !== "ALL" && lc(e.division) !== lc(divisionFilter)) return false;
+        if (!q) return true;
+        return [e.employeeCode, e.name, e.designation, e.territory, e.division, e.phone, e.email, e.department].some((v) => lc(v).includes(q));
+      })
+      .sort((a, b) => s(a.name).localeCompare(s(b.name)));
+  }, [employees, search, statusFilter, divisionFilter]);
+  const countBy = (st: string) => employees.filter((e) => e.status === "ACTIVE" && s(e.employmentStatus) === st).length;
+  const activeCount = employees.filter((e) => e.status === "ACTIVE").length;
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const joinedThisMonth = employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === thisMonth).length;
+  const divisionList = Array.from(new Set(employees.map((e) => s(e.division)).filter(Boolean))).sort();
+  const stateList = Array.from(new Set(employees.map((e) => regionOf(e)).filter(Boolean)));
   useEffect(() => {
-    apiClient
-      .employees()
-      .then((res) => setEmployees(res.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load employees"))
-      .finally(() => setIsLoading(false));
-  }, []);
+    if (!rowMenu && !addMenuOpen) return;
+    const close = (ev: PointerEvent) => { if (!(ev.target as HTMLElement).closest("[data-hr-menu]")) { setRowMenu(null); setAddMenuOpen(false); } };
+    const closeNow = () => setRowMenu(null);
+    document.addEventListener("pointerdown", close);
+    window.addEventListener("scroll", closeNow, true);
+    return () => { document.removeEventListener("pointerdown", close); window.removeEventListener("scroll", closeNow, true); };
+  }, [rowMenu, addMenuOpen]);
+
+  function openAdd() {
+    setFormError("");
+    setForm({ ...BLANK, division: divisionNames.includes("Zivira") ? "Zivira" : divisionNames[0] ?? "Zivira", employeeCode: nextEmployeeCode(employees) });
+    setFormMode("add");
+  }
+  function openEdit(e: Employee) {
+    setFormError("");
+    const designation = DESIGNATION_TO_ROLE[s(e.designation)] ? s(e.designation) : ROLE_TO_DESIGNATION[s(e.role)] ?? s(e.designation);
+    setForm({
+      employeeCode: s(e.employeeCode), name: s(e.name), gender: s(e.gender) || "Male", dob: dateOnly(e.dob), joinDate: dateOnly(e.joinDate),
+      phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), designation, division: s(e.division) || "Zivira",
+      region: regionOf(e) || "Tamil Nadu", reportingManager: s(e.reportingManager), hq: s(e.territory), department: s(e.department) || "Sales",
+      drivingLicense: s(e.drivingLicense), employmentStatus: s(e.employmentStatus) || "PROBATION"
+    });
+    setFormMode("edit");
+  }
+
+  async function saveForm(ev: React.FormEvent) {
+    ev.preventDefault();
+    setFormError("");
+    if (!form.name.trim()) return setFormError("Enter the employee name.");
+    if (!form.hq.trim()) return setFormError("Please select the HQ.");
+    if (form.phone && !/^\d{10}$/.test(form.phone)) return setFormError("Mobile Number must be 10 digits.");
+    if (form.secondaryPhone && !/^\d{10}$/.test(form.secondaryPhone)) return setFormError("Secondary Mobile Number must be 10 digits.");
+    const body: Record<string, unknown> = {
+      name: form.name.trim(), gender: form.gender, dob: form.dob || null, joinDate: form.joinDate || null,
+      phone: form.phone.trim() || null, secondaryPhone: form.secondaryPhone.trim() || null, email: form.email.trim() || null,
+      designation: form.designation, division: form.division, state: form.region, territory: form.hq, department: form.department,
+      role: DESIGNATION_TO_ROLE[form.designation] ?? "OTHER", drivingLicense: form.drivingLicense.trim() || undefined, employmentStatus: form.employmentStatus
+    };
+    if (form.reportingManager) body.reportingManager = form.reportingManager;
+    setSaving(true);
+    try {
+      if (formMode === "add") {
+        await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode, status: "ACTIVE" } as never);
+        // Create the Field / Manager app login straight away (standard password).
+        let loginMsg = "";
+        try {
+          const lr = await apiClient.resetEmployeeLogin(form.employeeCode);
+          setLoginInfo({ name: form.name.trim(), ...lr.data });
+        } catch (e) { loginMsg = ` Login was not created: ${e instanceof Error ? e.message : "error"}. Use "Reset Login".`; }
+        setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.toUpperCase()}.${loginMsg}`);
+      } else {
+        if (!form.reportingManager) body.reportingManager = "";
+        await apiClient.updateEmployee(form.employeeCode, body);
+        setNotice(`${form.name.trim()} (${form.employeeCode}) updated.`);
+      }
+      setFormMode(null);
+      await load();
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Unable to save");
+    } finally { setSaving(false); }
+  }
+
+  async function confirmComplete() {
+    if (!completeFor) return;
+    const code = cf.employeeCode.trim();
+    if (!code) { setError("Enter the real Employee Code."); return; }
+    setBusy(true); setError("");
+    try {
+      const body: Record<string, unknown> = { employeeCode: code, name: cf.name.trim() || completeFor.name };
+      if (cf.designation.trim()) body.designation = cf.designation.trim();
+      if (cf.territory.trim()) body.territory = cf.territory.trim();
+      if (cf.phone.trim()) body.phone = cf.phone.trim();
+      if (cf.email.trim()) body.email = cf.email.trim();
+      const res = await apiClient.updateEmployee(s(completeFor.employeeCode), body);
+      setNotice(`${completeFor.name} is now ${code.toUpperCase()}; ${Number(res.relinked ?? 0)} report(s) re-linked to the new code.`);
+      setCompleteFor(null); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to complete the details"); }
+    finally { setBusy(false); }
+  }
+  async function confirmResign() {
+    if (!resignFor || !/^\d{4}-\d{2}-\d{2}$/.test(resignDate)) { setError("Enter the left date."); return; }
+    setBusy(true); setError("");
+    try { await apiClient.resignEmployee(s(resignFor.employeeCode), resignDate); setNotice(`${resignFor.name} marked resigned. Login is switched off.`); setResignFor(null); setResignDate(""); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Unable to mark resigned"); }
+    finally { setBusy(false); }
+  }
+  async function confirmPassword() {
+    if (!pwFor) return;
+    setPwError("");
+    if (!pw.old) return setPwError("Enter the old password.");
+    if (pw.next.length < 6) return setPwError("New password must be at least 6 characters.");
+    if (pw.next !== pw.confirm) return setPwError("New password and Confirm password do not match.");
+    setBusy(true);
+    try {
+      await apiClient.changeEmployeePassword(s(pwFor.employeeCode), pw.old, pw.next);
+      setNotice(`Password changed for ${pwFor.name}. Username: ${s(pwFor.employeeCode).toLowerCase()}`);
+      setPwFor(null);
+    } catch (e) { setPwError(e instanceof Error ? e.message : "Unable to change the password"); }
+    finally { setBusy(false); }
+  }
+  async function resetLogin(e: Employee) {
+    setBusy(true); setError("");
+    try { const r = await apiClient.resetEmployeeLogin(s(e.employeeCode)); setLoginInfo({ name: s(e.name), ...r.data }); }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to reset login"); }
+    finally { setBusy(false); }
+  }
+
+  const managerName = (code: unknown) => { const m = byCode.get(s(code)); return m ? `${m.name} (${m.employeeCode})` : s(code) || "—"; };
+  const th = "px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/60 text-left";
+  const td = "px-4 py-3 text-sm text-gray-800 dark:text-gray-200 whitespace-nowrap";
+  const btn = "px-4 h-10 rounded-md text-sm font-semibold";
 
   return (
     <div className="flex flex-col w-full font-body-md text-on-surface">
@@ -43,15 +388,32 @@ export default function EmployeesPage() {
           </div>
           {/* Action Group */}
           <div className="flex flex-wrap items-center gap-space-sm">
-            <div className="relative inline-flex">
-              <Link
-                href="/employees/add"
-                className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg hover:brightness-105 transition-all shadow-[0_4px_12px_rgba(234,88,12,0.22)]"
+            <div className="relative inline-flex" data-hr-menu>
+              <button
+                type="button"
+                onClick={() => setAddMenuOpen((o) => !o)}
+                className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg hover:brightness-105 transition-all shadow-sm"
               >
                 <span className="material-symbols-outlined text-[20px]">person_add</span>
                 <span>Add Employee</span>
                 <span className="material-symbols-outlined text-[18px] ml-0.5">arrow_drop_down</span>
-              </Link>
+              </button>
+              {addMenuOpen && (
+                <div className="absolute right-0 top-full mt-1 z-50 w-72 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700" style={{ borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.1)", padding: "6px 0" }}>
+                  <button type="button" className="block w-full text-left hover:bg-gray-100 dark:hover:bg-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => { setAddMenuOpen(false); openAdd(); }}>
+                    <div className="font-semibold text-gray-900 dark:text-gray-100">Add Field Force Employee</div>
+                    <div className="text-[11px] text-gray-500">MR / managers - auto code, manager, HQ, login</div>
+                  </button>
+                  <Link href="/employees/add" className="block hover:bg-gray-100 dark:hover:bg-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => setAddMenuOpen(false)}>
+                    <div className="font-semibold text-gray-900 dark:text-gray-100">Add Employee (Onboarding form)</div>
+                    <div className="text-[11px] text-gray-500">Full HR onboarding with personal email</div>
+                  </Link>
+                  <Link href="/employees/bulk-upload" className="block hover:bg-gray-100 dark:hover:bg-gray-800 border-t border-gray-100 dark:border-gray-800" style={{ padding: "8px 16px", fontSize: 13 }} onClick={() => setAddMenuOpen(false)}>
+                    <div className="font-semibold text-gray-900 dark:text-gray-100">Bulk Upload (Excel)</div>
+                    <div className="text-[11px] text-gray-500">Employees (Salesforce), Leave and Holiday uploads</div>
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -66,7 +428,7 @@ export default function EmployeesPage() {
                   Total Personnel
                 </span>
                 <span className="font-metric-xl text-metric-xl text-on-surface mt-1">
-                  {employees.length > 0 ? employees.length : "0"}
+                  {employees.length}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-lg bg-primary-fixed/40 flex items-center justify-center text-primary">
@@ -75,7 +437,7 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                Active: <strong className="text-on-surface">{employees.filter((e) => e.status === "ACTIVE").length}</strong> • Inactive: <strong className="text-on-surface">{employees.filter((e) => e.status !== "ACTIVE").length}</strong>
+                Active: <strong className="text-on-surface">{activeCount}</strong> • Inactive: <strong className="text-on-surface">{employees.filter((e) => e.status !== "ACTIVE").length}</strong>
               </span>
               <span className="inline-flex items-center gap-0.5 font-label-md text-label-md text-secondary bg-secondary-container/30 px-2 py-0.5 rounded-full">
                 <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
@@ -100,10 +462,10 @@ export default function EmployeesPage() {
             </div>
             <div className="flex items-center justify-between mt-space-md pt-space-xs">
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                {Array.from(new Set(employees.map((e) => e.state).filter(Boolean))).slice(0, 4).join(", ") || "—"}
+                {stateList.slice(0, 4).join(", ") || "—"}
               </span>
               <span className="font-label-md text-label-md text-tertiary bg-tertiary-fixed/60 px-2 py-0.5 rounded-full">
-                {new Set(employees.map((e) => e.state).filter(Boolean)).size} States
+                {stateList.length} States
               </span>
             </div>
           </div>
@@ -154,6 +516,66 @@ export default function EmployeesPage() {
         </div>
       </section>
 
+      {/* What changed from Admin to HR */}
+      <div className="rounded-xl border mb-space-md" style={{ borderColor: "#fdba74", background: "#fff7ed" }}>
+        <button type="button" onClick={() => setShowChanges((v) => !v)} className="w-full flex items-center justify-between px-5 py-3 text-left">
+          <span className="font-semibold" style={{ color: "#9a3412" }}>What changed from Admin to HR</span>
+          <span className="text-sm" style={{ color: "#9a3412" }}>{showChanges ? "Hide ▲" : "Show ▼"}</span>
+        </button>
+        {showChanges && (
+          <div className="px-5 pb-4 grid md:grid-cols-3 gap-4 text-sm" style={{ color: "#431407" }}>
+            <div>
+              <div className="font-semibold mb-1">Moved to HR (this Employee Directory)</div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                <li>Add Employee → "Add Field Force Employee"</li>
+                <li>Edit employee details (new) - ⋮ menu</li>
+                <li>Mark Resigned - ⋮ menu</li>
+                <li>Complete details (code-pending managers)</li>
+                <li>Change Password - ⋮ menu (was Admin → Options)</li>
+                <li>Reset Login (new) - ⋮ menu</li>
+                <li>Bulk Upload: Employees (Salesforce), Leave, Holiday - Add Employee ▾ → Bulk Upload</li>
+              </ul>
+            </div>
+            <div>
+              <div className="font-semibold mb-1">Admin now</div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                <li>Field Force list is view only</li>
+                <li>Add / Resign / Complete buttons removed</li>
+                <li>Change Password and the Salesforce / Leave / Holiday uploads removed</li>
+                <li>Backend blocks employee changes from Admin</li>
+                <li>Reports, DCR, masters stay in Admin</li>
+              </ul>
+            </div>
+            <div>
+              <div className="font-semibold mb-1">New in the Add Employee form</div>
+              <ul className="list-disc pl-5 space-y-0.5">
+                <li>Employee Code made automatically (next number)</li>
+                <li>Secondary Mobile Number</li>
+                <li>Order: Email → Designation → Division → Region</li>
+                <li>Reporting Manager list = managers of the selected region</li>
+                <li>HQ is a dropdown (Territory / HQ Master)</li>
+                <li>Patch and Saneforce Code removed</li>
+                <li>Status: Probation / Trainee / Confirmed</li>
+                <li>Login created automatically (password Zivirachennai)</li>
+              </ul>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {notice && (
+        <div className="flex justify-between gap-3 px-4 py-2 mb-space-md rounded-lg text-sm" style={{ background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" }}>
+          <span>{notice}</span>
+          <button type="button" className="underline" onClick={() => setNotice("")}>Dismiss</button>
+        </div>
+      )}
+      {error && (
+        <div className="flex justify-between gap-3 px-4 py-2 mb-space-md rounded-lg text-sm" style={{ background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b" }}>
+          <span>{error}</span>
+          <button type="button" className="underline" onClick={() => setError("")}>Close</button>
+        </div>
+      )}
+
       {/* Filter & Control Surface Toolbar */}
       <section className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm mb-space-md flex flex-col gap-space-md">
         <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-space-md">
@@ -162,161 +584,120 @@ export default function EmployeesPage() {
               search
             </span>
             <input
-              className="w-full h-11 pl-11 pr-24 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md placeholder-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary-container transition-all"
-              placeholder="Search by name, employee ID, role, department, or skill tag... (Ctrl + K)"
+              className="w-full h-11 pl-11 pr-4 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md placeholder-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary-container"
+              placeholder="Search by name, employee code, designation, HQ, mobile..."
               type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-            <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              <span className="px-2 py-0.5 rounded bg-surface-container-high font-label-md text-label-md text-on-surface-variant shadow-xs">
-                Ctrl K
-              </span>
-            </div>
           </div>
           <div className="flex flex-wrap items-center gap-space-sm">
-            <div className="relative">
-              <select className="appearance-none h-11 pl-3.5 pr-9 rounded-lg bg-surface-container-low text-on-surface font-label-lg text-label-lg focus:outline-none focus:ring-2 focus:ring-primary-container cursor-pointer transition-all">
-                <option value="All Divisions">All Divisions</option>
-                <option>Engineering & DevOps</option>
-                <option>Product & UX Design</option>
-                <option>Sales & Business Dev</option>
-                <option>HR & People Operations</option>
-                <option>Operations & Finance</option>
-              </select>
-              <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant">
-                unfold_more
-              </span>
+            <div className="w-56">
+              <Select value={divisionFilter} onChange={setDivisionFilter} options={[{ value: "ALL", label: "All Divisions" }, ...asOpts(divisionList)]} />
             </div>
-            <button className="flex items-center gap-2 h-11 px-space-md rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-lg text-label-lg transition-colors">
-              <span className="material-symbols-outlined text-[18px]">filter_list</span>
-              <span>Filters</span>
-              <span className="w-5 h-5 rounded-full bg-primary-container text-on-primary font-label-md text-label-md flex items-center justify-center">
-                3
-              </span>
+            <button type="button" onClick={() => void load()} className="flex items-center gap-2 h-10 px-space-md rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-lg text-label-lg transition-colors">
+              <span className="material-symbols-outlined text-[18px]">refresh</span>
+              <span>{loading ? "Refreshing..." : "Refresh"}</span>
             </button>
-            <div className="flex items-center bg-surface-container-low p-1 rounded-lg">
-              <button className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-surface-container-lowest text-on-surface font-label-md text-label-md shadow-xs" title="Table View">
-                <span className="material-symbols-outlined text-[18px] text-primary">view_list</span>
-                <span>Table</span>
-              </button>
-              <button className="flex items-center gap-1 px-3 py-1.5 rounded-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" title="Grid View">
-                <span className="material-symbols-outlined text-[18px]">grid_view</span>
-                <span className="hidden sm:inline">Cards</span>
-              </button>
-              <button className="flex items-center gap-1 px-3 py-1.5 rounded-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors" title="Org Chart">
-                <span className="material-symbols-outlined text-[18px]">account_tree</span>
-                <span className="hidden sm:inline">Org Chart</span>
-              </button>
-            </div>
           </div>
         </div>
         <div className="flex items-center justify-between pt-space-xs overflow-x-auto">
           <div className="flex items-center gap-1.5">
-            <button className="px-3.5 py-1.5 rounded-full bg-primary-container text-on-primary font-label-md text-label-md shadow-xs">
+            <button type="button" onClick={() => setStatusFilter("ALL")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ALL" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               All Personnel ({employees.length})
             </button>
-            <button className="px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
-              Active ({employees.length})
+            <button type="button" onClick={() => setStatusFilter("ACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Active ({activeCount})
             </button>
-            <button className="px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
-              On Leave (0)
+            <button type="button" onClick={() => setStatusFilter("PROBATION")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "PROBATION" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Probation ({countBy("PROBATION")})
             </button>
-            <button className="px-3.5 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface font-label-md text-label-md transition-colors">
-              Probation (0)
+            <button type="button" onClick={() => setStatusFilter("TRAINEE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "TRAINEE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Trainee ({countBy("TRAINEE")})
+            </button>
+            <button type="button" onClick={() => setStatusFilter("CONFIRMED")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "CONFIRMED" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Confirmed ({countBy("CONFIRMED")})
+            </button>
+            <button type="button" onClick={() => setStatusFilter("INACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "INACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Resigned / Inactive ({employees.length - activeCount})
             </button>
           </div>
           <div className="hidden md:flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md">
-            <span>Sort by:</span>
-            <span className="font-label-lg text-label-lg text-on-surface cursor-pointer flex items-center">
-              Name (A-Z)
-              <span className="material-symbols-outlined text-[16px]">arrow_drop_down</span>
-            </span>
+            <span>{rows.length} shown · Sorted by Name (A-Z)</span>
           </div>
         </div>
       </section>
-
-      {/* Modern Enterprise Directory Table Canvas */}
+      {/* Directory table */}
       <section className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
         <div className="overflow-x-auto w-full">
-          <table className="w-full text-left text-on-surface table-fixed">
+          <table className="w-full text-left text-on-surface">
             <thead className="bg-surface-container-low/70 text-on-surface-variant font-label-xs-caps text-label-xs-caps uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md">
               <tr>
-                <th className="py-3.5 pl-space-lg pr-space-md w-[22%]" scope="col">Employee Code</th>
-                <th className="py-3.5 px-space-md w-[22%]" scope="col">Name</th>
-                <th className="py-3.5 px-space-md w-[20%]" scope="col">Designation</th>
-                <th className="py-3.5 px-space-md w-[13%]" scope="col">Division</th>
-                <th className="py-3.5 px-space-md w-[13%]" scope="col">Status</th>
-                <th className="py-3.5 pr-space-lg pl-space-md text-right w-[10%]" scope="col">Actions</th>
+                {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Mobile", "Employee Status", "Status"].map((h, i) => (
+                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">{h}</th>
+                ))}
+                <th className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap" scope="col">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y-0 text-body-md font-body-md">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-on-surface-variant">
-                    Loading employees...
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-error">
-                    {error}
-                  </td>
-                </tr>
-              ) : employees.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-on-surface-variant">
-                    No employees found.
-                  </td>
-                </tr>
+              {loading && employees.length === 0 ? (
+                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">Loading employees...</td></tr>
+              ) : rows.length === 0 ? (
+                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No employees found.</td></tr>
               ) : (
-                employees.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-surface-container-low/50 transition-colors group border-b border-surface-container-high last:border-b-0">
-                    <td className="py-3.5 pl-space-lg pr-space-md">
-                      <span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">
-                        #{emp.employeeCode}
-                      </span>
+                rows.map((emp) => (
+                  <tr key={emp.id || s(emp.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors group border-b border-surface-container-high last:border-b-0">
+                    <td className="py-3.5 pl-space-lg pr-space-md whitespace-nowrap">
+                      <span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">#{emp.employeeCode}</span>
+                      {emp.codePending ? <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#fef3c7", color: "#92400e" }}>Code pending</span> : null}
                     </td>
                     <td className="py-3.5 px-space-md">
                       <div className="flex items-center gap-space-md">
                         <div className="relative flex-shrink-0">
                           <div className="w-10 h-10 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-headline-md">
-                            {emp.name.charAt(0).toUpperCase()}
+                            {s(emp.name).charAt(0).toUpperCase()}
                           </div>
                           <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ring-2 ring-surface-container-lowest ${emp.status === "ACTIVE" ? "bg-secondary" : "bg-error"}`}></span>
                         </div>
                         <div className="flex flex-col min-w-0">
-                          <Link href={`/employees/${emp.employeeCode}`} className="font-label-lg text-label-lg text-on-surface hover:text-primary transition-colors text-left truncate">
-                            {emp.name}
-                          </Link>
-                          <span className="font-body-sm text-body-sm text-on-surface-variant truncate">
-                            {emp.name.toLowerCase().replace(/\s+/g, '.')}@ziviralabs.com
-                          </span>
+                          <Link href={`/employees/${emp.employeeCode}`} className="font-label-lg text-label-lg text-on-surface hover:text-primary transition-colors text-left truncate">{emp.name}</Link>
+                          <span className="font-body-sm text-body-sm text-on-surface-variant truncate">{s(emp.email) || "—"}</span>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-space-md">
-                      <span className="font-label-lg text-label-lg text-on-surface">{emp.designation || "N/A"}</span>
-                    </td>
-                    <td className="py-3.5 px-space-md">
+                    <td className="py-3.5 px-space-md whitespace-nowrap"><span className="font-label-lg text-label-lg text-on-surface">{emp.designation || "N/A"}</span></td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md bg-primary-fixed text-on-primary-fixed-variant">
                         <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
                         {emp.division || "N/A"}
                       </span>
                     </td>
-                    <td className="py-3.5 px-space-md">
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.territory) || "—"}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{managerName(emp.reportingManager)}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.phone) || "—"}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{emp.employmentStatus ? labelOf(EMPLOYMENT_STATUS, s(emp.employmentStatus)) : "—"}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md ${emp.status === "ACTIVE" ? "bg-secondary-fixed/50 text-secondary" : "bg-error-container/50 text-error"}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${emp.status === "ACTIVE" ? "bg-secondary" : "bg-error"}`}></span>
-                        {emp.status === "ACTIVE" ? "Active" : "Inactive"}
+                        {emp.status === "ACTIVE" ? "Active" : `Inactive${emp.leftDate ? ` · left ${showDate(emp.leftDate)}` : ""}`}
                       </span>
                     </td>
-                    <td className="py-3.5 pr-space-lg pl-space-md text-right">
+                    <td className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1">
                         <Link href={`/employees/${emp.employeeCode}`} className="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors" title="Quick View">
                           <span className="material-symbols-outlined text-[18px]">visibility</span>
                         </Link>
-                        <button className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Direct Message">
-                          <span className="material-symbols-outlined text-[18px]">chat</span>
-                        </button>
-                        <button className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="More Actions">
+                        <button
+                          type="button"
+                          data-hr-menu
+                          className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"
+                          title="More Actions"
+                          onClick={(ev) => {
+                            const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+                            const code = s(emp.employeeCode);
+                            setRowMenu((cur) => (cur?.code === code ? null : { code, top: Math.min(r.bottom + 4, window.innerHeight - 190), right: window.innerWidth - r.right }));
+                          }}
+                        >
                           <span className="material-symbols-outlined text-[18px]">more_vert</span>
                         </button>
                       </div>
@@ -328,6 +709,125 @@ export default function EmployeesPage() {
           </table>
         </div>
       </section>
+
+      {rowMenu && (() => {
+        const emp = byCode.get(rowMenu.code);
+        if (!emp) return null;
+        const item = "block w-full text-left hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-900 dark:text-gray-100";
+        const st = { padding: "8px 16px", fontSize: 13 } as const;
+        return (
+          <div data-hr-menu className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700" style={{ position: "fixed", top: rowMenu.top, right: rowMenu.right, zIndex: 90, minWidth: 190, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.1)", padding: "6px 0" }}>
+            <Link href={`/employees/${emp.employeeCode}`} className={item} style={st} onClick={() => setRowMenu(null)}>View profile</Link>
+            {emp.codePending ? (
+              <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); setCompleteFor(emp); setCf({ employeeCode: "", name: s(emp.name), designation: s(emp.designation), territory: emp.territory === "Pending" ? "" : s(emp.territory), phone: s(emp.phone), email: s(emp.email) }); }}>Complete details</button>
+            ) : emp.status === "ACTIVE" ? (
+              <>
+                <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); openEdit(emp); }}>Edit details</button>
+                <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); setPwFor(emp); setPw({ old: "Zivirachennai", next: "", confirm: "" }); setPwError(""); }}>Change Password</button>
+                <button type="button" className={item} style={st} disabled={busy} onClick={() => { setRowMenu(null); void resetLogin(emp); }}>Reset Login</button>
+                <button type="button" className="block w-full text-left hover:bg-red-50" style={{ ...st, color: "#b91c1c" }} onClick={() => { setRowMenu(null); setResignFor(emp); setResignDate(""); }}>Mark Resigned</button>
+              </>
+            ) : (
+              <div style={{ ...st, color: "#9ca3af" }}>Resigned - no actions</div>
+            )}
+          </div>
+        );
+      })()}
+
+      {formMode && (
+        <Modal title={formMode === "add" ? "Add Employee" : `Edit Employee - ${form.employeeCode}`} onClose={() => setFormMode(null)} wide>
+          <form onSubmit={saveForm} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Field label="Employee Code" hint={formMode === "add" ? <span className="text-[11px] text-gray-400">Generated automatically (next number)</span> : undefined}>
+              <input readOnly value={form.employeeCode} className={inputCls} style={{ background: "#f3f4f6", fontWeight: 600 }} />
+            </Field>
+            <Field label="Employee Name"><input required className={inputCls} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Rahul Sharma" /></Field>
+            <Field label="Gender"><Select value={form.gender} options={asOpts(["Male", "Female", "Other"])} onChange={(v) => setForm({ ...form, gender: v })} /></Field>
+            <Field label="Date of Birth"><input type="date" required={formMode === "add"} className={inputCls} value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></Field>
+            <Field label="Date of Joining (DOJ)"><input type="date" required={formMode === "add"} className={inputCls} value={form.joinDate} onChange={(e) => setForm({ ...form, joinDate: e.target.value })} /></Field>
+            <Field label="Mobile Number"><input required={formMode === "add"} inputMode="numeric" maxLength={10} className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder="9876543210" /></Field>
+            <Field label="Secondary Mobile Number"><input inputMode="numeric" maxLength={10} className={inputCls} value={form.secondaryPhone} onChange={(e) => setForm({ ...form, secondaryPhone: e.target.value.replace(/\D/g, "") })} placeholder="Optional" /></Field>
+            <Field label="Email ID"><input type="email" required={formMode === "add"} className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="rahul@example.com" /></Field>
+            <Field label="Designation"><Select value={form.designation} options={DESIGNATIONS} onChange={(v) => setForm({ ...form, designation: v })} /></Field>
+            <Field label="Division"><Select value={form.division} options={asOpts(divisionNames.includes(form.division) || !form.division ? divisionNames : [...divisionNames, form.division])} onChange={(v) => setForm({ ...form, division: v, hq: "" })} /></Field>
+            <Field label="Region"><Select value={form.region} options={asOpts(regionOptions.includes(form.region) ? regionOptions : [...regionOptions, form.region])} onChange={(v) => setForm({ ...form, region: v, reportingManager: "", hq: "" })} /></Field>
+            <Field
+              label="Reporting Manager"
+              hint={!regionManagers.length && allManagers.length ? <span className="text-[11px]" style={{ color: "#b45309" }}>No manager found in {form.region} - showing all managers</span> : undefined}
+            >
+              <Select
+                value={form.reportingManager}
+                placeholder={managerList.length ? "Select manager" : "No managers found"}
+                options={[{ value: "", label: "No reporting manager" }, ...managerList.map((m) => ({ value: s(m.employeeCode), label: `${m.name} (${m.employeeCode})` })), ...(form.reportingManager && !managerList.some((m) => m.employeeCode === form.reportingManager) ? [{ value: form.reportingManager, label: managerName(form.reportingManager) }] : [])]}
+                onChange={(v) => setForm({ ...form, reportingManager: v })}
+              />
+            </Field>
+            <Field label="HQ"><Select value={form.hq} options={asOpts(hqOptions)} placeholder={hqOptions.length ? "Select HQ" : "No HQ in Territory / HQ Master"} onChange={(v) => setForm({ ...form, hq: v })} /></Field>
+            <Field label="Department"><Select value={form.department} options={asOpts(DEPARTMENTS.includes(form.department) ? DEPARTMENTS : [...DEPARTMENTS, form.department])} onChange={(v) => setForm({ ...form, department: v })} /></Field>
+            <Field label="Driving License"><input className={inputCls} value={form.drivingLicense} onChange={(e) => setForm({ ...form, drivingLicense: e.target.value })} placeholder="e.g. DL-MH-20-1234567" /></Field>
+            <Field label="Employee Status"><Select value={form.employmentStatus} options={EMPLOYMENT_STATUS} onChange={(v) => setForm({ ...form, employmentStatus: v })} /></Field>
+            {formError ? <div className="md:col-span-2 text-sm" style={{ color: "#b91c1c" }}>{formError}</div> : null}
+            <div className="md:col-span-2 flex justify-end gap-2 pt-2">
+              <button type="button" className={`${btn} border border-gray-300 dark:border-gray-700`} onClick={() => setFormMode(null)}>Cancel</button>
+              <button type="submit" disabled={saving} className={`${btn} text-white disabled:opacity-60`} style={{ background: "#ea580c" }}>{saving ? "Saving..." : formMode === "add" ? "Add Employee" : "Save Changes"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {completeFor && (
+        <Modal title={`Complete details - ${completeFor.name}`} onClose={() => setCompleteFor(null)}>
+          <p className="text-sm text-gray-500 mb-3">This manager was auto-created from a name in the Salesforce upload (placeholder code {completeFor.employeeCode}). Enter the real Employee Code: the team that reports to them is re-linked automatically.</p>
+          <div className="flex flex-col gap-3">
+            {([["employeeCode", "Real Employee Code *"], ["name", "Name"], ["designation", "Designation"], ["territory", "HQ"], ["phone", "Mobile"], ["email", "Email"]] as const).map(([k, label]) => (
+              <Field key={k} label={label}><input className={inputCls} value={cf[k]} onChange={(e) => setCf({ ...cf, [k]: e.target.value })} /></Field>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" className={`${btn} border border-gray-300`} onClick={() => setCompleteFor(null)}>Cancel</button>
+            <button type="button" disabled={busy} className={`${btn} text-white disabled:opacity-60`} style={{ background: "#ea580c" }} onClick={() => void confirmComplete()}>{busy ? "Saving..." : "Save"}</button>
+          </div>
+        </Modal>
+      )}
+
+      {resignFor && (
+        <Modal title="Mark Resigned" onClose={() => setResignFor(null)}>
+          <p className="text-sm text-gray-500 mb-3">{resignFor.name} ({resignFor.employeeCode}) will be deactivated, their login switched off and the left date recorded.</p>
+          <Field label="Left Date"><input type="date" className={inputCls} value={resignDate} onChange={(e) => setResignDate(e.target.value)} /></Field>
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" className={`${btn} border border-gray-300`} onClick={() => setResignFor(null)}>Cancel</button>
+            <button type="button" disabled={busy} className={`${btn} text-white disabled:opacity-60`} style={{ background: "#dc2626" }} onClick={() => void confirmResign()}>{busy ? "Saving..." : "Mark Resigned"}</button>
+          </div>
+        </Modal>
+      )}
+
+      {pwFor && (
+        <Modal title={`Change Password - ${pwFor.name}`} onClose={() => setPwFor(null)}>
+          <p className="text-sm text-gray-500 mb-3">Username: <strong>{s(pwFor.employeeCode).toLowerCase()}</strong>. The standard password is Zivirachennai. If the old password is not known, use Reset Login instead.</p>
+          <div className="flex flex-col gap-3">
+            <Field label="Old Password"><input type="password" className={inputCls} value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} /></Field>
+            <Field label="New Password"><input type="password" className={inputCls} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} placeholder="At least 6 characters" /></Field>
+            <Field label="Confirm New Password"><input type="password" className={inputCls} value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+          </div>
+          {pwError ? <div className="text-sm mt-3" style={{ color: "#b91c1c" }}>{pwError}</div> : null}
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" className={`${btn} border border-gray-300`} onClick={() => setPwFor(null)}>Cancel</button>
+            <button type="button" disabled={busy} className={`${btn} text-white disabled:opacity-60`} style={{ background: "#ea580c" }} onClick={() => void confirmPassword()}>{busy ? "Saving..." : "Save Password"}</button>
+          </div>
+        </Modal>
+      )}
+
+      {loginInfo && (
+        <Modal title="Login details" onClose={() => setLoginInfo(null)}>
+          <p className="text-sm text-gray-600 mb-3">{loginInfo.created ? "A new login was created" : "The login was reset"} for <strong>{loginInfo.name}</strong>. They use these in the Field / Manager app:</p>
+          <div className="rounded-lg border border-gray-200 p-3 text-sm space-y-1">
+            <div>Username: <strong>{loginInfo.username}</strong></div>
+            <div>Password: <strong>{loginInfo.password}</strong></div>
+          </div>
+          <div className="flex justify-end mt-4">
+            <button type="button" className={`${btn} text-white`} style={{ background: "#ea580c" }} onClick={() => setLoginInfo(null)}>OK</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

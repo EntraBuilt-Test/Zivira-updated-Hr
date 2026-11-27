@@ -59,10 +59,6 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
           <span className="text-xl">👥</span>
           {!isCollapsed && <span className="ml-3">Employee Directory</span>}
         </Link>
-        <Link href="/field-force-employees" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${pathname.startsWith("/field-force-employees") ? "bg-orange-50 text-orange-700 dark:bg-gray-800" : ""} ${isCollapsed ? 'justify-center' : ''}`} title="Field Force Employees (moved from Admin)">
-          <span className="text-xl">🧑‍💼</span>
-          {!isCollapsed && <span className="ml-3">Field Force Employees</span>}
-        </Link>
         <Link href="/attendance" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Attendance">
           <span className="text-xl">⏰</span>
           {!isCollapsed && <span className="ml-3">Attendance</span>}

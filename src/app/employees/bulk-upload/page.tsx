@@ -14,7 +14,7 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
     key: "field-force", tab: "Employees (Salesforce)", title: "Salesforce Upload - add / update employees", sheet: "UPL_SalesForce",
     notes: [
       "Sheet name must be 'UPL_SalesForce' (download the format below).",
-      "New employees get a login automatically: username = employee code (small letters), password = Zivirachennai.",
+      "New employees get a login automatically: username = employee code (small letters), password = 'password'.",
       "Reporting Manager can be the manager's employee code or exact name.",
       "Don't use special formats (colours, merged cells) in the Excel file."
     ]

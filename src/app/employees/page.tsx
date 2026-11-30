@@ -183,7 +183,7 @@ export default function EmployeesPage() {
   const [resignDate, setResignDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [pwFor, setPwFor] = useState<Employee | null>(null);
-  const [pw, setPw] = useState({ old: "Zivirachennai", next: "", confirm: "" });
+  const [pw, setPw] = useState({ old: "password", next: "", confirm: "" });
   const [pwError, setPwError] = useState("");
   const [loginInfo, setLoginInfo] = useState<{ name: string; username: string; password: string; created: boolean } | null>(null);
 
@@ -552,7 +552,7 @@ export default function EmployeesPage() {
                 <li>HQ is a dropdown (Territory / HQ Master)</li>
                 <li>Patch and Saneforce Code removed</li>
                 <li>Status: Probation / Trainee / Confirmed</li>
-                <li>Login created automatically (password Zivirachennai)</li>
+                <li>Login created automatically (standard password: "password")</li>
               </ul>
             </div>
           </div>
@@ -799,7 +799,7 @@ export default function EmployeesPage() {
 
       {pwFor && (
         <Modal title={`Change Password - ${pwFor.name}`} onClose={() => setPwFor(null)}>
-          <p className="text-sm text-gray-500 mb-3">Username: <strong>{s(pwFor.employeeCode).toLowerCase()}</strong>. The standard password is Zivirachennai. If the old password is not known, use Reset Login instead.</p>
+          <p className="text-sm text-gray-500 mb-3">Username: <strong>{s(pwFor.employeeCode).toLowerCase()}</strong>. The standard password is "password". If the old password is not known, use Reset Login instead.</p>
           <div className="flex flex-col gap-3">
             <Field label="Old Password"><input type="password" className={inputCls} value={pw.old} onChange={(e) => setPw({ ...pw, old: e.target.value })} /></Field>
             <Field label="New Password"><input type="password" className={inputCls} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} placeholder="At least 6 characters" /></Field>

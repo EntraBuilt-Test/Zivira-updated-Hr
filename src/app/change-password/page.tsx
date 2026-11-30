@@ -150,7 +150,7 @@ export default function ChangePasswordPage() {
               ) : (
                 <span className="text-xs font-normal" style={{ color: "#b45309" }}>
                   This password was changed earlier, so it cannot be shown (passwords are stored locked/encrypted).
-                  {" "}<button type="button" className="underline font-semibold" disabled={busy} onClick={() => void resetLogin()}>Reset to Zivirachennai</button>
+                  {" "}<button type="button" className="underline font-semibold" disabled={busy} onClick={() => void resetLogin()}>Reset to standard password ("password")</button>
                 </span>
               )
             ) : (

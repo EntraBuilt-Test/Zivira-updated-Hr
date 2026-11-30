@@ -59,6 +59,10 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
           <span className="text-xl">👥</span>
           {!isCollapsed && <span className="ml-3">Employee Directory</span>}
         </Link>
+        <Link href="/change-password" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Change Password">
+          <span className="text-xl">🔑</span>
+          {!isCollapsed && <span className="ml-3">Change Password</span>}
+        </Link>
         <Link href="/attendance" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Attendance">
           <span className="text-xl">⏰</span>
           {!isCollapsed && <span className="ml-3">Attendance</span>}

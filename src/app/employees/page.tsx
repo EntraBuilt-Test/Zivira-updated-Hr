@@ -527,7 +527,7 @@ export default function EmployeesPage() {
                 <li>Edit employee details (new) - ⋮ menu</li>
                 <li>Mark Resigned - ⋮ menu</li>
                 <li>Complete details (code-pending managers)</li>
-                <li>Change Password - ⋮ menu (was Admin → Options)</li>
+                <li>Change Password - left menu or ⋮ menu (was Admin → Options)</li>
                 <li>Reset Login (new) - ⋮ menu</li>
                 <li>Bulk Upload: Employees (Salesforce), Leave, Holiday - Add Employee ▾ → Bulk Upload</li>
               </ul>
@@ -719,7 +719,7 @@ export default function EmployeesPage() {
             ) : emp.status === "ACTIVE" ? (
               <>
                 <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); openEdit(emp); }}>Edit details</button>
-                <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); setPwFor(emp); setPw({ old: "Zivirachennai", next: "", confirm: "" }); setPwError(""); }}>Change Password</button>
+                <Link href={`/change-password?code=${encodeURIComponent(s(emp.employeeCode))}`} className={item} style={st} onClick={() => setRowMenu(null)}>Change Password</Link>
                 <button type="button" className={item} style={st} disabled={busy} onClick={() => { setRowMenu(null); void resetLogin(emp); }}>Reset Login</button>
                 <button type="button" className="block w-full text-left hover:bg-red-50" style={{ ...st, color: "#b91c1c" }} onClick={() => { setRowMenu(null); setResignFor(emp); setResignDate(""); }}>Mark Resigned</button>
               </>

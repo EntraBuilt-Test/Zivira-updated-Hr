@@ -460,6 +460,8 @@ export const apiClient = {
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>
     request<{ username: string; password: string; created: boolean }>(`/company/employees/${encodeURIComponent(employeeCode)}/reset-login`, { method: "POST" }),
+  employeeLoginStatus: (employeeCode: string) =>
+    request<{ employeeCode: string; username: string; hasLogin: boolean; active: boolean; isStandardPassword: boolean; currentPassword: string | null }>(`/company/employees/${encodeURIComponent(employeeCode)}/login-status`),
   // Change Password (moved from Admin -> Options). Old password must match.
   changeEmployeePassword: (employeeCode: string, oldPassword: string, newPassword: string) =>
     request<{ success?: boolean }>("/company/masters/optionsChangePassword/action/reset", { method: "POST", body: JSON.stringify({ employeeCode, oldPassword, newPassword }) }),

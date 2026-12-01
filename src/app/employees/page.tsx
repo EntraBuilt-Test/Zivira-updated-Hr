@@ -537,7 +537,7 @@ export default function EmployeesPage() {
               <ul className="list-disc pl-5 space-y-0.5">
                 <li>Field Force list is view only</li>
                 <li>Add / Resign / Complete buttons removed</li>
-                <li>Change Password and the Salesforce / Leave / Holiday uploads removed</li>
+                <li>Salesforce / Leave / Holiday uploads removed (Change Password is in both Admin and HR)</li>
                 <li>Backend blocks employee changes from Admin</li>
                 <li>Reports, DCR, masters stay in Admin</li>
               </ul>

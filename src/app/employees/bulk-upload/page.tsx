@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 
-type ToolKey = "hr-employee-master" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
@@ -18,6 +18,16 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
       "Empty cells never delete existing data. Reporting managers are kept as they are.",
       "Last column = Confirmed / Probation / Trainee (Employee Status).",
       "If a code already belongs to a different person in the system, that row is rejected - check the code."
+    ]
+  },
+  {
+    key: "hr-ctc", tab: "CTC / Salary", title: "CTC / Salary - current salary and 2026 revision", sheet: "HR_CTC",
+    notes: [
+      "Upload CTC_Upload_File.xlsx (sheet 'CTC') after checking the 'Employee Code' column.",
+      "Key = Employee Code. The employee must already exist (load the Employee Master first). Rows without a code are rejected.",
+      "Current salary = columns Basic ... Total CTC. Revised salary = 'New ...' columns + 'Revision From' date.",
+      "Run Payroll uses these salaries: the revised one from its date, the current one before that.",
+      "Uploading again replaces the salary of the employees in the file."
     ]
   },
   {

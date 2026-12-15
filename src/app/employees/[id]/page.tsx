@@ -17,6 +17,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const [leave, setLeave] = useState<LeaveApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [ctc, setCtc] = useState<Array<Record<string, unknown>> | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [credentials, setCredentials] = useState<{
     username: string;
@@ -36,9 +37,11 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
       apiClient.employees(),
       apiClient.onboarding(employeeId).catch(() => ({ data: null as Onboarding | null })),
       apiClient.attendance({ employeeCode: employeeId, month }),
-      apiClient.leaveApplications()
+      apiClient.leaveApplications(),
+      apiClient.employeeCtc(employeeId).catch(() => ({ data: [] }))
     ])
-      .then(([empRes, onbRes, attRes, leaveRes]) => {
+      .then(([empRes, onbRes, attRes, leaveRes, ctcRes]) => {
+        setCtc(ctcRes.data as Array<Record<string, unknown>>);
         setEmployee(empRes.data.find((e) => e.employeeCode === employeeId) ?? null);
         setOnboarding(onbRes.data);
         setAttendance(attRes.data);
@@ -277,6 +280,12 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
           Attendance
         </button>
         <button
+          onClick={() => setActiveTab("Salary")}
+          className={`px-6 py-3 font-medium ${activeTab === 'Salary' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
+        >
+          Salary (CTC)
+        </button>
+        <button
           onClick={() => setActiveTab("Leave")}
           className={`px-6 py-3 font-medium ${activeTab === 'Leave' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
         >
@@ -286,6 +295,46 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
         <Link href={`/employees/${employeeId}/documents`} className="px-6 py-3 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Documents</Link>
         <Link href={`/employees/${employeeId}/payslip`} className="px-6 py-3 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Payslips</Link>
       </div>
+
+      {activeTab === "Salary" && (() => {
+        const rows: [string, string, boolean?][] = [
+          ["Basic", "basic"], ["HRA", "hra"], ["Edu", "edu"], ["Medical", "medical"], ["Uniform", "uniform"], ["Bonus", "bonus"], ["LTA", "lta"],
+          ["Supplementary Allowance", "supplementary"], ["Gross Monthly", "grossMonthly", true], ["Gross Annual", "grossAnnual", true],
+          ["PF (annual)", "pf"], ["Bonus (annual)", "bonusAnnual"], ["Gratuity (annual)", "gratuityAnnual"], ["LTA (annual)", "ltaAnnual"], ["Total CTC (annual)", "totalCtc", true]
+        ];
+        const cols = (ctc ?? []).slice().sort((a, b) => (a.version === "CURRENT" ? -1 : 1) - (b.version === "CURRENT" ? -1 : 1));
+        const money = (v: unknown) => (typeof v === "number" ? `₹ ${Math.round(v).toLocaleString("en-IN")}` : "—");
+        const day = (v: unknown) => (v ? String(v).slice(0, 10).split("-").reverse().join("/") : "");
+        return (
+          <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 mt-6">
+            {cols.length === 0 ? (
+              <p className="text-gray-500 dark:text-gray-400 text-center py-6">No CTC loaded yet. Upload it in Employee Directory → Add Employee → Bulk Upload → CTC / Salary.</p>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
+                  <tr>
+                    <th className="py-2">Component</th>
+                    {cols.map((c) => (
+                      <th key={String(c.version)} className="py-2 text-right">
+                        {c.version === "CURRENT" ? "Current" : "Revised"}
+                        {c.effectiveFrom ? <span className="block text-xs font-normal">from {day(c.effectiveFrom)}</span> : null}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+                  {rows.map(([label, k, strong]) => (
+                    <tr key={k} className={strong ? "font-semibold text-gray-900 dark:text-gray-100" : "text-gray-700 dark:text-gray-300"}>
+                      <td className="py-2">{label}</td>
+                      {cols.map((c) => <td key={String(c.version)} className="py-2 text-right">{money(c[k])}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })()}
 
       {activeTab === "Attendance" && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 mt-6">

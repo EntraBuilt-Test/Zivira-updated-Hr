@@ -460,6 +460,9 @@ export const apiClient = {
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>
     request<{ username: string; password: string; created: boolean }>(`/company/employees/${encodeURIComponent(employeeCode)}/reset-login`, { method: "POST" }),
+  // CTC breakup loaded by the CTC / Salary upload (CURRENT + REVISION).
+  employeeCtc: (employeeCode: string) =>
+    request<Array<{ id: string; version: "CURRENT" | "REVISION"; label: string; effectiveFrom: string | null; region: string } & Record<string, number | string | null>>>(`/company/employees/${encodeURIComponent(employeeCode)}/ctc`),
   employeeLoginStatus: (employeeCode: string) =>
     request<{ employeeCode: string; username: string; hasLogin: boolean; active: boolean; isStandardPassword: boolean; currentPassword: string | null }>(`/company/employees/${encodeURIComponent(employeeCode)}/login-status`),
   // Change Password (moved from Admin -> Options). Old password must match.

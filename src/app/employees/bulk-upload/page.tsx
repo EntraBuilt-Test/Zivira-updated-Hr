@@ -63,7 +63,7 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
 
   async function upload() {
     if (!file) { setErr("Choose the Excel file first"); return; }
-    if (deactivate && !window.confirm("Deactivate Existing is ticked: every employee NOT in this file will be made inactive and lose their login. Continue?")) return;
+    if (deactivate && !window.confirm("'Switch off all employees who are NOT in this file' is ticked.\n\nEvery employee NOT in this file will become Inactive and their login will stop working.\nRows of this file that are rejected will also be switched off.\n\nContinue?")) return;
     setBusy(true); setErr(""); setResult(null);
     const fields: Record<string, string> = {};
     if (deactivate) fields.deactivate = "true";
@@ -104,10 +104,13 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
                 className="text-sm file:mr-3 file:px-4 file:py-1.5 file:rounded-md file:border file:border-orange-500 file:bg-orange-50 file:text-orange-700 file:font-semibold file:cursor-pointer"
               />
             </label>
-            {tool.key === "field-force" && (
-              <label className="flex items-center gap-2 text-sm" style={{ color: "#b91c1c" }}>
-                <input type="checkbox" checked={deactivate} onChange={(e) => setDeactivate(e.target.checked)} />
-                Deactivate existing employees who are not in this file (use with care)
+            {(tool.key === "field-force" || tool.key === "hr-employee-master") && (
+              <label className="flex items-start gap-2 text-sm rounded-lg p-2.5" style={{ color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca" }}>
+                <input type="checkbox" className="mt-0.5" checked={deactivate} onChange={(e) => setDeactivate(e.target.checked)} />
+                <span>
+                  <strong>Switch off all employees who are NOT in this file</strong>
+                  <span className="block text-xs mt-0.5" style={{ color: "#7f1d1d" }}>They become Inactive and their login stops working. Their old DCRs / reports stay. Use only with the full master file.</span>
+                </span>
               </label>
             )}
             <div className="flex gap-3 items-center">

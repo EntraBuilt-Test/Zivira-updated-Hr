@@ -167,7 +167,6 @@ export default function EmployeesPage() {
   const [notice, setNotice] = useState("");
   const [hqMaster, setHqMaster] = useState<Record<string, unknown>[]>([]);
   const [divisionNames, setDivisionNames] = useState<string[]>(DEFAULT_DIVISIONS);
-  const [showChanges, setShowChanges] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [divisionFilter, setDivisionFilter] = useState("ALL");
@@ -187,7 +186,7 @@ export default function EmployeesPage() {
   const [pwFor, setPwFor] = useState<Employee | null>(null);
   const [pw, setPw] = useState({ old: "password", next: "", confirm: "" });
   const [pwError, setPwError] = useState("");
-  const [loginInfo, setLoginInfo] = useState<{ name: string; username: string; password: string; created: boolean } | null>(null);
+  const [loginInfo, setLoginInfo] = useState<{ name: string; username: string; password: string; created: boolean; app?: string; appUrl?: string; mailOk?: boolean; mailTo?: string; mailError?: string; onboardingId?: string } | null>(null);
 
   async function load() {
     setLoading(true); setError("");
@@ -320,13 +319,19 @@ export default function EmployeesPage() {
     setSaving(true);
     try {
       if (formMode === "add") {
-        await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE" } as never);
-        // Create the Field / Manager app login straight away (standard password).
+        const created = await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE" } as never);
+        // Login + onboarding + welcome mail are done by the backend for Field / Manager staff.
+        const ob = created.onboarding;
         let loginMsg = "";
-        try {
-          const lr = await apiClient.resetEmployeeLogin(form.employeeCode.trim().toUpperCase());
-          setLoginInfo({ name: form.name.trim(), ...lr.data });
-        } catch (e) { loginMsg = ` Login was not created: ${e instanceof Error ? e.message : "error"}. Use "Reset Login".`; }
+        if (ob && !ob.skipped && ob.username) {
+          setLoginInfo({ name: form.name.trim(), username: ob.username, password: ob.tempPassword ?? "password", created: true, app: ob.appName, appUrl: ob.appUrl, mailOk: ob.mail?.ok, mailTo: ob.mail?.to, mailError: ob.mail?.error, onboardingId: ob.onboardingId });
+        } else {
+          // Office staff etc.: only the login (onboarding in the app is not set up for them yet).
+          try {
+            const lr = await apiClient.resetEmployeeLogin(form.employeeCode.trim().toUpperCase());
+            setLoginInfo({ name: form.name.trim(), ...lr.data });
+          } catch (e) { loginMsg = ` Login was not created: ${e instanceof Error ? e.message : "error"}. Use "Reset Login".`; }
+        }
         setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.trim().toUpperCase()}.${loginMsg}`);
       } else {
         if (!form.reportingManager) body.reportingManager = "";
@@ -539,52 +544,6 @@ export default function EmployeesPage() {
           </div>
         </div>
       </section>
-
-      {/* What changed from Admin to HR */}
-      <div className="rounded-xl border mb-space-md" style={{ borderColor: "#fdba74", background: "#fff7ed" }}>
-        <button type="button" onClick={() => setShowChanges((v) => !v)} className="w-full flex items-center justify-between px-5 py-3 text-left">
-          <span className="font-semibold" style={{ color: "#9a3412" }}>What changed from Admin to HR</span>
-          <span className="text-sm" style={{ color: "#9a3412" }}>{showChanges ? "Hide ▲" : "Show ▼"}</span>
-        </button>
-        {showChanges && (
-          <div className="px-5 pb-4 grid md:grid-cols-3 gap-4 text-sm" style={{ color: "#431407" }}>
-            <div>
-              <div className="font-semibold mb-1">Moved to HR (this Employee Directory)</div>
-              <ul className="list-disc pl-5 space-y-0.5">
-                <li>Add Employee (one form for everyone)</li>
-                <li>Edit employee details (new) - ⋮ menu</li>
-                <li>Mark Resigned - ⋮ menu</li>
-                <li>Complete details (code-pending managers)</li>
-                <li>Change Password - left menu or ⋮ menu (was Admin → Options)</li>
-                <li>Reset Login (new) - ⋮ menu</li>
-                <li>Bulk Upload: Employees (Salesforce), Leave, Holiday - Add Employee ▾ → Bulk Upload</li>
-              </ul>
-            </div>
-            <div>
-              <div className="font-semibold mb-1">Admin now</div>
-              <ul className="list-disc pl-5 space-y-0.5">
-                <li>Field Force list is view only</li>
-                <li>Add / Resign / Complete buttons removed</li>
-                <li>Salesforce / Leave / Holiday uploads removed (Change Password is in both Admin and HR)</li>
-                <li>Backend blocks employee changes from Admin</li>
-                <li>Reports, DCR, masters stay in Admin</li>
-              </ul>
-            </div>
-            <div>
-              <div className="font-semibold mb-1">New in the Add Employee form</div>
-              <ul className="list-disc pl-5 space-y-0.5">
-                <li>Employee Code filled in automatically (next number) - can be changed</li>
-                <li>Secondary Mobile Number</li>
-                <li>Designation and HQ lists come from the Employee Master</li>
-                <li>Personal Email, Region and Driving License removed</li>
-                <li>Patch and Saneforce Code removed</li>
-                <li>Status: Probation / Trainee / Confirmed</li>
-                <li>Login created automatically (standard password: "password")</li>
-              </ul>
-            </div>
-          </div>
-        )}
-      </div>
 
       {notice && (
         <div className="flex justify-between gap-3 px-4 py-2 mb-space-md rounded-lg text-sm" style={{ background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" }}>
@@ -840,11 +799,20 @@ export default function EmployeesPage() {
 
       {loginInfo && (
         <Modal title="Login details" onClose={() => setLoginInfo(null)}>
-          <p className="text-sm text-gray-600 mb-3">{loginInfo.created ? "A new login was created" : "The login was reset"} for <strong>{loginInfo.name}</strong>. They use these in the Field / Manager app:</p>
+          <p className="text-sm text-gray-600 mb-3">{loginInfo.created ? "A new login was created" : "The login was reset"} for <strong>{loginInfo.name}</strong>. They use these in the {loginInfo.app ?? "Field / Manager app"}:</p>
           <div className="rounded-lg border border-gray-200 p-3 text-sm space-y-1">
+            {loginInfo.appUrl ? <div>Link: <strong className="break-all">{loginInfo.appUrl}</strong></div> : null}
             <div>Username: <strong>{loginInfo.username}</strong></div>
-            <div>Password: <strong>{loginInfo.password}</strong></div>
+            <div>{loginInfo.app ? "Temporary password" : "Password"}: <strong>{loginInfo.password}</strong></div>
           </div>
+          {loginInfo.app ? (
+            <>
+              <p className="text-xs text-gray-500 mt-2">On first login they set their own password and must fill the onboarding form{loginInfo.onboardingId ? ` (${loginInfo.onboardingId})` : ""} before using the app.</p>
+              <div className="mt-3 rounded-lg px-3 py-2 text-sm" style={loginInfo.mailOk ? { background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" } : { background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b" }}>
+                {loginInfo.mailOk ? <>Welcome mail sent to <strong>{loginInfo.mailTo}</strong>.</> : <>Welcome mail NOT sent: {loginInfo.mailError || "unknown error"}. Please share these details with the employee directly.</>}
+              </div>
+            </>
+          ) : null}
           <div className="flex justify-end mt-4">
             <button type="button" className={`${btn} text-white`} style={{ background: "#ea580c" }} onClick={() => setLoginInfo(null)}>OK</button>
           </div>

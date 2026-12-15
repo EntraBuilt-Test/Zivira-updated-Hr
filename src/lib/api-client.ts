@@ -393,6 +393,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiEnve
   return payload as ApiEnvelope<T>;
 }
 
+// Dec 2026 -- returned by Add Employee: app login + onboarding + welcome mail result.
+export type AppOnboarding = {
+  skipped?: string; username?: string; tempPassword?: string; appName?: string; appUrl?: string; onboardingId?: string;
+  mail?: { ok: boolean; error?: string; to?: string };
+};
 export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string };
 
 export type HrUploadResult = {
@@ -454,7 +459,7 @@ export const apiClient = {
   // (same pattern already used by employees/[id]/payroll/page.tsx).
   employees: () => request<Employee[]>("/company/employees"),
   createEmployee: (input: Omit<Employee, "id" | "status"> & { status?: "ACTIVE" | "INACTIVE" }) =>
-    request<Employee>("/company/employees", { method: "POST", body: JSON.stringify(input) }),
+    request<Employee>("/company/employees", { method: "POST", body: JSON.stringify(input) }) as Promise<{ data: Employee; onboarding?: AppOnboarding }>,
   // Field Force Employees tab (moved from Admin).
   updateEmployee: (employeeCode: string, body: Record<string, unknown>) =>
     request<Employee & { relinked?: number }>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify(body) }),

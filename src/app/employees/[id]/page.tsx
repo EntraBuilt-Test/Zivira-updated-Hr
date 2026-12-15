@@ -97,6 +97,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
           personalEmailNote: typed.personalEmailNote
         });
         if (typed.emailSent) toast.success(`Onboarding email sent.`);
+        else toast.error(typed.note ?? "Onboarding email was NOT sent.");
         if (typed.personalEmailSent) toast.success(`Also sent to the employee's personal email.`);
       } else {
         toast.success("Onboarding email triggered.");
@@ -204,9 +205,16 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
               Trigger Onboarding Mail
             </button>
           ) : (
-            <Link href={`/employees/${employeeId}/documents`} className="px-4 py-2 border border-gray-300 text-gray-700 dark:text-gray-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
-              Review Onboarding
-            </Link>
+            <>
+              {["EMAIL_SENT", "PASSWORD_CREATED", "IN_PROGRESS"].includes(onboarding.status) && (
+                <button onClick={handleTriggerMail} disabled={isBusy} className="px-4 py-2 border border-orange-300 text-orange-700 rounded-lg font-medium hover:bg-orange-50 transition-colors disabled:opacity-50" title="Send the login + onboarding mail again">
+                  Resend Onboarding Mail
+                </button>
+              )}
+              <Link href={`/employees/${employeeId}/documents`} className="px-4 py-2 border border-gray-300 text-gray-700 dark:text-gray-300 rounded-lg font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                Review Onboarding
+              </Link>
+            </>
           )}
         </div>
       </div>

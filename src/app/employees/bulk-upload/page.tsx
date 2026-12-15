@@ -130,6 +130,11 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
         {statusText && (
           <div className="mt-4 text-center font-bold" style={{ color: good ? "#067a06" : "#e00000" }}>
             {statusText}
+            {result && result.deactivated > 0 ? (
+              <div className="text-xs font-normal mt-1" style={{ color: "#b45309" }}>
+                {result.deactivated} employee(s) were switched off first; the {result.ok} employee(s) in this file are active again. Old employees not in the file stay Inactive.
+              </div>
+            ) : null}
             {result?.autoCreatedManagers?.length ? (
               <div className="text-xs font-normal text-gray-500 mt-1">
                 {result.autoCreatedManagers.length} manager(s) auto-created with code pending ({result.autoCreatedManagers.map((m) => `${m.code} ${m.name}`).join("; ")}). Complete them from Employee Directory → ⋮ → Complete details.

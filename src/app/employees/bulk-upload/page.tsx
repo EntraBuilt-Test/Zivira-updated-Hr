@@ -8,8 +8,18 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 
-type ToolKey = "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
+  {
+    key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
+    notes: [
+      "Upload the HR master sheet as it is (Employee tab). Title rows and the empty first column are fine.",
+      "Key = Employeecode. Existing employees are updated, new ones are added and get a login (username = code, password = 'password').",
+      "Empty cells never delete existing data. Reporting managers are kept as they are.",
+      "Last column = Confirmed / Probation / Trainee (Employee Status).",
+      "If a code already belongs to a different person in the system, that row is rejected - check the code."
+    ]
+  },
   {
     key: "field-force", tab: "Employees (Salesforce)", title: "Salesforce Upload - add / update employees", sheet: "UPL_SalesForce",
     notes: [
@@ -164,7 +174,7 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
 }
 
 export default function BulkUploadPage() {
-  const [active, setActive] = useState<ToolKey>("field-force");
+  const [active, setActive] = useState<ToolKey>("hr-employee-master");
   const tool = TOOLS.find((t) => t.key === active)!;
   return (
     <div className="flex flex-col w-full gap-5">

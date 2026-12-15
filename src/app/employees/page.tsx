@@ -247,8 +247,11 @@ export default function EmployeesPage() {
   const activeCount = employees.filter((e) => e.status === "ACTIVE").length;
   const thisMonth = new Date().toISOString().slice(0, 7);
   const joinedThisMonth = employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === thisMonth).length;
-  const divisionList = Array.from(new Set(employees.map((e) => s(e.division)).filter(Boolean))).sort();
-  const stateList = Array.from(new Set(employees.map((e) => regionOf(e)).filter(Boolean)));
+  // Divisions / states of ACTIVE employees, one entry per name whatever the letter case (ZIVIRA = zivira = Zivira).
+  const tc = (v: string) => v.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+  const activeEmps = employees.filter((e) => e.status === "ACTIVE");
+  const divisionList = Array.from(new Set(activeEmps.map((e) => tc(s(e.division).trim())).filter(Boolean))).sort();
+  const stateList = Array.from(new Set(activeEmps.map((e) => tc(regionOf(e).trim())).filter(Boolean)));
   useEffect(() => {
     if (!rowMenu && !addMenuOpen) return;
     const close = (ev: PointerEvent) => { if (!(ev.target as HTMLElement).closest("[data-hr-menu]")) { setRowMenu(null); setAddMenuOpen(false); } };
@@ -449,7 +452,7 @@ export default function EmployeesPage() {
                   Organization Spread
                 </span>
                 <span className="font-metric-xl text-metric-xl text-on-surface mt-1">
-                  {new Set(employees.map((e) => e.division).filter(Boolean)).size} Divisions
+                  {divisionList.length} Divisions
                 </span>
               </div>
               <div className="w-10 h-10 rounded-lg bg-tertiary-fixed flex items-center justify-center text-tertiary">

@@ -18,6 +18,17 @@ const lc = (v: unknown) => s(v).trim().toLowerCase();
 const tc = (v: string) => v.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
 const DIV_COLOR: Record<string, string> = { astra: "#2563eb", aura: "#9333ea", zivira: "#ea580c" };
 const divColor = (d: unknown) => DIV_COLOR[lc(d)] || "#64748b";
+// card colour by designation (level)
+const LEVELS: { key: string; label: string; color: string; test: (u: string) => boolean }[] = [
+  { key: "top", label: "Top Management", color: "#0f172a", test: (u) => /HEAD|DIRECTOR|CEO|PRESIDENT|GENERAL MANAGER|\bGM\b|\bDGM\b|\bAGM\b|VICE/.test(u) },
+  { key: "sm", label: "Sales / Zonal Manager", color: "#7c3aed", test: (u) => /ZONAL|ZBM|SALES MANAGER|\bSM\b|NATIONAL/.test(u) },
+  { key: "rbm", label: "RBM", color: "#2563eb", test: (u) => /REGIONAL|RBM/.test(u) },
+  { key: "abm", label: "ABM", color: "#059669", test: (u) => /AREA BUSINESS|ABM/.test(u) },
+  { key: "be", label: "BE", color: "#ea580c", test: (u) => /BUSINESS EXECUTIVE|\bBE\b|MEDICAL REP|\bMR\b|TRAINEE/.test(u) },
+  { key: "other", label: "Office / Other", color: "#64748b", test: () => true }
+];
+const levelOf = (d: unknown) => { const u = s(d).toUpperCase(); return LEVELS.find((l) => l.test(u)) || LEVELS[LEVELS.length - 1]; };
+const desigColor = (d: unknown) => levelOf(d).color;
 
 // state -> region used in HR's headcount sheet
 const REGION_OF: Record<string, string> = {
@@ -307,14 +318,14 @@ export default function OrganogramPage() {
         draggable
         onDragStart={(ev) => ev.dataTransfer.setData("text/oc-emp", n.code)}
         className={`relative bg-white rounded-lg border text-left select-none ${hit === n.code ? "oc-hit" : ""}`}
-        style={{ width: 196, borderColor: "#e2e8f0", borderLeft: `4px solid ${divColor(e.division)}`, boxShadow: "0 2px 6px rgba(15,23,42,.08)", opacity: matchesDiv(e) ? 1 : 0.45 }}
+        style={{ width: 196, borderColor: "#e2e8f0", borderLeft: `4px solid ${desigColor(e.designation)}`, boxShadow: "0 2px 6px rgba(15,23,42,.08)", opacity: matchesDiv(e) ? 1 : 0.45 }}
       >
         <div className="flex items-start gap-2 p-2">
-          <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0" style={{ background: divColor(e.division) }}>{s(e.name).charAt(0)}</div>
+          <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0" style={{ background: desigColor(e.designation) }}>{s(e.name).charAt(0)}</div>
           <div className="min-w-0 flex-1">
             <Link href={`/employees/${e.employeeCode}`} className="block text-[12px] font-bold text-gray-900 truncate hover:text-orange-600" title={s(e.name)}>{e.name}</Link>
             <div className="text-[10.5px] text-gray-600 truncate" title={s(e.designation)}>{e.designation}</div>
-            <div className="text-[10px] text-gray-400 truncate">{e.employeeCode} · {e.territory}</div>
+            <div className="text-[10px] text-gray-400 truncate">{e.employeeCode} · {e.territory}{e.division ? <span className="ml-1 font-semibold" style={{ color: divColor(e.division) }}>· {tc(s(e.division))}</span> : null}</div>
           </div>
           <button type="button" data-oc-menu className="oc-noprint text-gray-400 hover:text-gray-700 px-1 leading-none" title="Actions"
             onClick={(ev) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ code: n.code, x: Math.min(r.right, window.innerWidth - 220), y: r.bottom + 4 }); }}>⋮</button>
@@ -452,7 +463,7 @@ export default function OrganogramPage() {
               )}
             </div>
             <div className="flex flex-wrap gap-4 px-3 py-2 text-[11px] text-gray-500 border-t border-gray-200 oc-noprint">
-              {Object.entries(DIV_COLOR).map(([d, c]) => <span key={d} className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm" style={{ background: c }} />{tc(d)}</span>)}
+              {LEVELS.map((l) => <span key={l.key} className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm" style={{ background: l.color }} />{l.label}</span>)}
               <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border border-dashed border-gray-400" />Vacant post</span>
               <span>{emps.length} active employees · {vacs.length} vacant posts · {unassigned.length} unassigned</span>
             </div>
@@ -470,7 +481,7 @@ export default function OrganogramPage() {
                 <div className="flex flex-col gap-2 overflow-y-auto" style={{ maxHeight: "58vh" }}>
                   {unassigned.filter((e) => !panelQ || lc(`${e.name} ${e.employeeCode}`).includes(lc(panelQ))).map((e) => (
                     <div key={s(e.employeeCode)} draggable onDragStart={(ev) => ev.dataTransfer.setData("text/oc-emp", s(e.employeeCode).toUpperCase())}
-                      className="rounded-lg border border-dashed border-gray-300 p-2 cursor-grab hover:border-orange-400" style={{ borderLeft: `3px solid ${divColor(e.division)}` }}>
+                      className="rounded-lg border border-dashed border-gray-300 p-2 cursor-grab hover:border-orange-400" style={{ borderLeft: `3px solid ${desigColor(e.designation)}` }}>
                       <div className="text-[13px] font-semibold text-gray-900 truncate">{e.name}</div>
                       <div className="text-[11px] text-gray-600 truncate">{e.designation}</div>
                       <div className="flex items-center justify-between">

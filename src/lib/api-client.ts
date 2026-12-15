@@ -393,6 +393,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiEnve
   return payload as ApiEnvelope<T>;
 }
 
+export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string };
+
 export type HrUploadResult = {
   fileName: string; total: number; ok: number; failed: number; inserted: number; updated: number; skipped: number; deactivated: number;
   uploaded: boolean; outcome: string; fileErrors: string[]; warnings?: { row: number; reason: string }[];
@@ -463,6 +465,17 @@ export const apiClient = {
   // CTC breakup loaded by the CTC / Salary upload (CURRENT + REVISION).
   employeeCtc: (employeeCode: string) =>
     request<Array<{ id: string; version: "CURRENT" | "REVISION"; label: string; effectiveFrom: string | null; region: string } & Record<string, number | string | null>>>(`/company/employees/${encodeURIComponent(employeeCode)}/ctc`),
+  // Organogram: active employees (who reports to whom) + VACANT posts.
+  orgChart: () => request<{ employees: Employee[]; vacancies: OrgVacancy[] }>("/company/org-chart"),
+  setManager: (employeeCode: string, managerCode: string | null) =>
+    request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify({ reportingManager: managerCode ?? "" }) }),
+  massTransfer: (fromCode: string, toCode: string) =>
+    request<{ moved: number; vacanciesMoved: number }>("/company/org-chart/mass-transfer", { method: "POST", body: JSON.stringify({ fromCode, toCode }) }),
+  addVacancy: (input: { designation: string; division?: string; hq?: string; managerCode?: string | null }) =>
+    request<OrgVacancy>("/company/org-vacancies", { method: "POST", body: JSON.stringify(input) }),
+  updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null }>) =>
+    request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
   employeeLoginStatus: (employeeCode: string) =>
     request<{ employeeCode: string; username: string; hasLogin: boolean; active: boolean; isStandardPassword: boolean; currentPassword: string | null }>(`/company/employees/${encodeURIComponent(employeeCode)}/login-status`),
   // Change Password (moved from Admin -> Options). Old password must match.

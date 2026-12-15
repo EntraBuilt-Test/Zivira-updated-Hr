@@ -20,19 +20,21 @@ const DESIGNATION_TO_ROLE: Record<string, string> = {
 };
 const ROLE_TO_DESIGNATION: Record<string, string> = { MR: "Medical Representative", SR_MR: "Medical Representative", ABM: "Area Sales Manager", RBM: "Regional Sales Manager", ZBM: "Zonal Sales Manager" };
 const MANAGER_ROLES = new Set(["ABM", "RBM", "ZBM", "NBH", "BH"]);
-const BASE_REGIONS = ["Tamil Nadu", "Kerala", "Karnataka", "Andhra Pradesh", "Telangana", "Maharashtra", "Gujarat", "Delhi"];
+// Same rule as the backend Employee Master upload (roleFromDesignation).
+function roleFromDesignation(d: string): string {
+  const u = d.toUpperCase().replace(/[^A-Z ]/g, " ").replace(/\s+/g, " ").trim();
+  if (/^(NBH|NBM)$/.test(u) || u.includes("NATIONAL")) return "NBH";
+  if (/\bZBM\b/.test(u) || u.includes("ZONAL")) return "ZBM";
+  if (/\bRBM\b/.test(u) || u.includes("REGIONAL")) return "RBM";
+  if (/\bABM\b/.test(u) || u.includes("AREA")) return "ABM";
+  if (/^BH$/.test(u) || u.includes("BUSINESS HEAD")) return "BH";
+  if (/\b(SR|SENIOR)\b.*\b(BE|MR)\b|\bSR BE\b/.test(u)) return "SR_MR";
+  if (/^(BE|MR)$/.test(u) || u.includes("BUSINESS EXECUTIVE") || u.includes("MEDICAL REP")) return "MR";
+  return DESIGNATION_TO_ROLE[d] ?? "OTHER";
+}
 const DEFAULT_DIVISIONS = ["Astra", "Aura", "Zivira"];
 const DEPARTMENTS = ["Sales", "Marketing", "Medical Affairs", "Production", "Quality Assurance (QA)", "Quality Control (QC)", "Research & Development (R&D)"];
 type Opt = { value: string; label: string };
-const DESIGNATIONS: Opt[] = [
-  { value: "Medical Representative", label: "Medical Representative (MR)" },
-  { value: "Area Sales Manager", label: "Area Sales Manager (ASM)" },
-  { value: "Regional Sales Manager", label: "Regional Sales Manager (RSM)" },
-  { value: "Zonal Sales Manager", label: "Zonal Sales Manager (ZSM)" },
-  { value: "Product Manager", label: "Product Manager" },
-  { value: "Finance Executive", label: "Finance Executive" },
-  { value: "HR Executive", label: "HR Executive" }
-];
 const EMPLOYMENT_STATUS: Opt[] = [
   { value: "PROBATION", label: "Probation" },
   { value: "TRAINEE", label: "Trainee" },
@@ -125,12 +127,12 @@ function Select({ value, options, onChange, placeholder, disabled }: { value: st
 const asOpts = (list: string[]): Opt[] => list.map((v) => ({ value: v, label: v }));
 
 type Form = {
-  employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string; personalEmail: string;
-  designation: string; division: string; region: string; reportingManager: string; hq: string; department: string; drivingLicense: string; employmentStatus: string;
+  employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string;
+  designation: string; division: string; reportingManager: string; hq: string; department: string; employmentStatus: string;
 };
 const BLANK: Form = {
-  employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "", personalEmail: "",
-  designation: "Medical Representative", division: "Zivira", region: "Tamil Nadu", reportingManager: "", hq: "", department: "Sales", drivingLicense: "", employmentStatus: "PROBATION"
+  employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "",
+  designation: "", division: "Zivira", reportingManager: "", hq: "", department: "Sales", employmentStatus: "PROBATION"
 };
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -213,22 +215,36 @@ export default function EmployeesPage() {
     return m;
   }, [hqMaster]);
   const regionOf = (e: Employee) => s(e.state) || hqState.get(lc(e.territory)) || "";
-  const regionOptions = useMemo(() => {
-    const extra = [...hqMaster.map((r) => s(r.state)), ...employees.map((e) => s(e.state))].map((v) => v.trim()).filter((v) => v && !BASE_REGIONS.some((b) => lc(b) === lc(v)));
-    return [...BASE_REGIONS, ...Array.from(new Set(extra)).sort()];
-  }, [hqMaster, employees]);
-  const allManagers = useMemo(() => employees.filter((e) => MANAGER_ROLES.has(s(e.role).toUpperCase()) && e.status !== "INACTIVE" && !e.codePending && e.employeeCode !== form.employeeCode), [employees, form.employeeCode]);
-  const regionManagers = useMemo(() => allManagers.filter((e) => lc(regionOf(e)) === lc(form.region)), [allManagers, form.region, hqState]); // eslint-disable-line react-hooks/exhaustive-deps
-  const managerList = regionManagers.length ? regionManagers : allManagers;
+  // Reporting Manager list = active managers (by role) + anyone who already has a team.
+  const allManagers = useMemo(() => {
+    const leads = new Set(employees.filter((e) => e.status === "ACTIVE").map((e) => s(e.reportingManager).toUpperCase()).filter(Boolean));
+    return employees
+      .filter((e) => e.status !== "INACTIVE" && !e.codePending && e.employeeCode !== form.employeeCode && (MANAGER_ROLES.has(s(e.role).toUpperCase()) || leads.has(s(e.employeeCode).toUpperCase())))
+      .sort((a, b) => s(a.name).localeCompare(s(b.name)));
+  }, [employees, form.employeeCode]);
+  const managerList = allManagers;
+  // Designation and HQ dropdowns = the values in the Employee Master (active employees) + Territory / HQ Master.
+  const designationOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of employees) { const d = s(e.designation).trim(); if (d && e.status === "ACTIVE" && !e.codePending && !m.has(lc(d))) m.set(lc(d), d); }
+    if (form.designation && !m.has(lc(form.designation))) m.set(lc(form.designation), form.designation);
+    return Array.from(m.values()).sort((a, b) => a.localeCompare(b));
+  }, [employees, form.designation]);
   const hqOptions = useMemo(() => {
-    const inRegion = hqMaster.filter((r) => lc(r.state) === lc(form.region));
-    const inDivision = inRegion.filter((r) => !r.division || lc(r.division) === lc(form.division));
-    const pick = inDivision.length ? inDivision : inRegion.length ? inRegion : hqMaster;
-    let names = pick.map((r) => s(r.headquartersName).trim()).filter(Boolean);
-    if (!names.length) names = employees.map((e) => s(e.territory).trim()).filter((v) => v && v !== "Pending");
-    if (form.hq && !names.includes(form.hq)) names.push(form.hq);
-    return Array.from(new Set(names)).sort();
-  }, [hqMaster, employees, form.region, form.division, form.hq]);
+    const m = new Map<string, string>();
+    const add = (v: unknown) => { const h = s(v).trim(); if (h && lc(h) !== "pending" && !m.has(lc(h))) m.set(lc(h), h); };
+    for (const e of employees) if (e.status === "ACTIVE") add(e.territory);
+    for (const r of hqMaster) add(r.headquartersName);
+    if (form.hq) add(form.hq);
+    return Array.from(m.values()).sort((a, b) => a.localeCompare(b));
+  }, [hqMaster, employees, form.hq]);
+  // State is no longer asked: it is taken from the HQ (most common state of employees at that HQ, else the HQ Master).
+  const stateOfHq = (hq: string) => {
+    const count = new Map<string, number>();
+    for (const e of employees) if (lc(e.territory) === lc(hq) && s(e.state).trim()) count.set(s(e.state).trim(), (count.get(s(e.state).trim()) || 0) + 1);
+    const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return best || hqState.get(lc(hq)) || "";
+  };
 
   const rows = useMemo(() => {
     const q = lc(search);
@@ -268,12 +284,12 @@ export default function EmployeesPage() {
   }
   function openEdit(e: Employee) {
     setFormError("");
-    const designation = DESIGNATION_TO_ROLE[s(e.designation)] ? s(e.designation) : ROLE_TO_DESIGNATION[s(e.role)] ?? s(e.designation);
+    const designation = s(e.designation) || ROLE_TO_DESIGNATION[s(e.role)] || "";
     setForm({
       employeeCode: s(e.employeeCode), name: s(e.name), gender: s(e.gender) || "Male", dob: dateOnly(e.dob), joinDate: dateOnly(e.joinDate),
-      phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), personalEmail: s(e.personalEmail), designation, division: s(e.division) || "Zivira",
-      region: regionOf(e) || "Tamil Nadu", reportingManager: s(e.reportingManager), hq: s(e.territory), department: s(e.department) || "Sales",
-      drivingLicense: s(e.drivingLicense), employmentStatus: s(e.employmentStatus) || "PROBATION"
+      phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), designation, division: s(e.division) || "Zivira",
+      reportingManager: s(e.reportingManager), hq: s(e.territory), department: s(e.department) || "Sales",
+      employmentStatus: s(e.employmentStatus) || "PROBATION"
     });
     setFormMode("edit");
   }
@@ -281,28 +297,37 @@ export default function EmployeesPage() {
   async function saveForm(ev: React.FormEvent) {
     ev.preventDefault();
     setFormError("");
+    if (formMode === "add") {
+      const code = form.employeeCode.trim().toUpperCase();
+      if (!code) return setFormError("Enter the Employee Code.");
+      if (!/^[A-Z0-9_-]+$/.test(code)) return setFormError("Employee Code can have only letters, numbers, - and _ (no spaces).");
+      if (employees.some((e) => s(e.employeeCode).trim().toUpperCase() === code)) return setFormError(`Employee Code ${code} is already used. Please change it.`);
+    }
     if (!form.name.trim()) return setFormError("Enter the employee name.");
+    if (!form.designation.trim()) return setFormError("Please select the Designation.");
     if (!form.hq.trim()) return setFormError("Please select the HQ.");
     if (form.phone && !/^\d{10}$/.test(form.phone)) return setFormError("Mobile Number must be 10 digits.");
     if (form.secondaryPhone && !/^\d{10}$/.test(form.secondaryPhone)) return setFormError("Secondary Mobile Number must be 10 digits.");
     const body: Record<string, unknown> = {
       name: form.name.trim(), gender: form.gender, dob: form.dob || null, joinDate: form.joinDate || null,
-      phone: form.phone.trim() || null, secondaryPhone: form.secondaryPhone.trim() || null, email: form.email.trim() || null, personalEmail: form.personalEmail.trim() || null,
-      designation: form.designation, division: form.division, state: form.region, territory: form.hq, department: form.department,
-      role: DESIGNATION_TO_ROLE[form.designation] ?? "OTHER", drivingLicense: form.drivingLicense.trim() || undefined, employmentStatus: form.employmentStatus
+      phone: form.phone.trim() || null, secondaryPhone: form.secondaryPhone.trim() || null, email: form.email.trim() || null,
+      designation: form.designation, division: form.division, territory: form.hq, department: form.department,
+      role: roleFromDesignation(form.designation), employmentStatus: form.employmentStatus
     };
+    const st = stateOfHq(form.hq);
+    if (st) body.state = st;
     if (form.reportingManager) body.reportingManager = form.reportingManager;
     setSaving(true);
     try {
       if (formMode === "add") {
-        await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode, status: "ACTIVE" } as never);
+        await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE" } as never);
         // Create the Field / Manager app login straight away (standard password).
         let loginMsg = "";
         try {
-          const lr = await apiClient.resetEmployeeLogin(form.employeeCode);
+          const lr = await apiClient.resetEmployeeLogin(form.employeeCode.trim().toUpperCase());
           setLoginInfo({ name: form.name.trim(), ...lr.data });
         } catch (e) { loginMsg = ` Login was not created: ${e instanceof Error ? e.message : "error"}. Use "Reset Login".`; }
-        setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.toUpperCase()}.${loginMsg}`);
+        setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.trim().toUpperCase()}.${loginMsg}`);
       } else {
         if (!form.reportingManager) body.reportingManager = "";
         await apiClient.updateEmployee(form.employeeCode, body);
@@ -548,11 +573,10 @@ export default function EmployeesPage() {
             <div>
               <div className="font-semibold mb-1">New in the Add Employee form</div>
               <ul className="list-disc pl-5 space-y-0.5">
-                <li>Employee Code made automatically (next number)</li>
+                <li>Employee Code filled in automatically (next number) - can be changed</li>
                 <li>Secondary Mobile Number</li>
-                <li>Order: Email → Designation → Division → Region</li>
-                <li>Reporting Manager list = managers of the selected region</li>
-                <li>HQ is a dropdown (Territory / HQ Master)</li>
+                <li>Designation and HQ lists come from the Employee Master</li>
+                <li>Personal Email, Region and Driving License removed</li>
                 <li>Patch and Saneforce Code removed</li>
                 <li>Status: Probation / Trainee / Confirmed</li>
                 <li>Login created automatically (standard password: "password")</li>
@@ -736,8 +760,10 @@ export default function EmployeesPage() {
       {formMode && (
         <Modal title={formMode === "add" ? "Add Employee" : `Edit Employee - ${form.employeeCode}`} onClose={() => setFormMode(null)} wide>
           <form onSubmit={saveForm} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field label="Employee Code" hint={formMode === "add" ? <span className="text-[11px] text-gray-400">Generated automatically (next number)</span> : undefined}>
-              <input readOnly value={form.employeeCode} className={inputCls} style={{ background: "#f3f4f6", fontWeight: 600 }} />
+            <Field label="Employee Code" hint={formMode === "add" ? <span className="text-[11px] text-gray-400">Next number filled in automatically - you can change it</span> : <span className="text-[11px] text-gray-400">Code cannot be changed after the employee is added</span>}>
+              {formMode === "add"
+                ? <input required value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value.toUpperCase().replace(/\s/g, "") })} className={inputCls} style={{ fontWeight: 600 }} placeholder="e.g. E0450" />
+                : <input readOnly value={form.employeeCode} className={inputCls} style={{ background: "#f3f4f6", fontWeight: 600 }} />}
             </Field>
             <Field label="Employee Name"><input required className={inputCls} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Rahul Sharma" /></Field>
             <Field label="Gender"><Select value={form.gender} options={asOpts(["Male", "Female", "Other"])} onChange={(v) => setForm({ ...form, gender: v })} /></Field>
@@ -746,13 +772,10 @@ export default function EmployeesPage() {
             <Field label="Mobile Number"><input required={formMode === "add"} inputMode="numeric" maxLength={10} className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} placeholder="9876543210" /></Field>
             <Field label="Secondary Mobile Number"><input inputMode="numeric" maxLength={10} className={inputCls} value={form.secondaryPhone} onChange={(e) => setForm({ ...form, secondaryPhone: e.target.value.replace(/\D/g, "") })} placeholder="Optional" /></Field>
             <Field label="Email ID"><input type="email" required={formMode === "add"} className={inputCls} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="rahul@example.com" /></Field>
-            <Field label="Personal Email (optional)"><input type="email" className={inputCls} value={form.personalEmail} onChange={(e) => setForm({ ...form, personalEmail: e.target.value })} placeholder="name@gmail.com" /></Field>
-            <Field label="Designation"><Select value={form.designation} options={DESIGNATIONS} onChange={(v) => setForm({ ...form, designation: v })} /></Field>
-            <Field label="Division"><Select value={form.division} options={asOpts(divisionNames.includes(form.division) || !form.division ? divisionNames : [...divisionNames, form.division])} onChange={(v) => setForm({ ...form, division: v, hq: "" })} /></Field>
-            <Field label="Region"><Select value={form.region} options={asOpts(regionOptions.includes(form.region) ? regionOptions : [...regionOptions, form.region])} onChange={(v) => setForm({ ...form, region: v, reportingManager: "", hq: "" })} /></Field>
+            <Field label="Designation"><Select value={form.designation} options={asOpts(designationOptions)} placeholder="Select designation" onChange={(v) => setForm({ ...form, designation: v })} /></Field>
+            <Field label="Division"><Select value={form.division} options={asOpts(divisionNames.includes(form.division) || !form.division ? divisionNames : [...divisionNames, form.division])} onChange={(v) => setForm({ ...form, division: v })} /></Field>
             <Field
               label="Reporting Manager"
-              hint={!regionManagers.length && allManagers.length ? <span className="text-[11px]" style={{ color: "#b45309" }}>No manager found in {form.region} - showing all managers</span> : undefined}
             >
               <Select
                 value={form.reportingManager}
@@ -761,9 +784,8 @@ export default function EmployeesPage() {
                 onChange={(v) => setForm({ ...form, reportingManager: v })}
               />
             </Field>
-            <Field label="HQ"><Select value={form.hq} options={asOpts(hqOptions)} placeholder={hqOptions.length ? "Select HQ" : "No HQ in Territory / HQ Master"} onChange={(v) => setForm({ ...form, hq: v })} /></Field>
+            <Field label="HQ"><Select value={form.hq} options={asOpts(hqOptions)} placeholder={hqOptions.length ? "Select HQ" : "No HQ found"} onChange={(v) => setForm({ ...form, hq: v })} /></Field>
             <Field label="Department"><Select value={form.department} options={asOpts(DEPARTMENTS.includes(form.department) ? DEPARTMENTS : [...DEPARTMENTS, form.department])} onChange={(v) => setForm({ ...form, department: v })} /></Field>
-            <Field label="Driving License"><input className={inputCls} value={form.drivingLicense} onChange={(e) => setForm({ ...form, drivingLicense: e.target.value })} placeholder="e.g. DL-MH-20-1234567" /></Field>
             <Field label="Employee Status"><Select value={form.employmentStatus} options={EMPLOYMENT_STATUS} onChange={(v) => setForm({ ...form, employmentStatus: v })} /></Field>
             {formError ? <div className="md:col-span-2 text-sm" style={{ color: "#b91c1c" }}>{formError}</div> : null}
             <div className="md:col-span-2 flex justify-end gap-2 pt-2">

@@ -219,6 +219,8 @@ export default function OnboardingFormPage() {
             >
               {isSaving ? "Saving…" : "Save & Exit"}
             </button>
+            {/* Testing helper (Dec 2026): skip without saving; can be removed later. */}
+            <button type="button" onClick={() => router.push("/ess")} className="ml-4 text-sm font-semibold text-gray-500 hover:text-orange-600 underline">Skip</button>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-8">

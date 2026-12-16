@@ -134,6 +134,8 @@ export default function CreatePasswordPage({ params }: { params: { token: string
               >
                 {isSaving ? "Saving..." : "Set Password & Continue"}
               </button>
+              {/* Testing helper (Dec 2026): skip straight to the dashboard; can be removed later. */}
+              <button type="button" onClick={() => router.push("/ess")} className="w-full mt-3 text-sm font-semibold text-gray-500 hover:text-orange-600 underline">Skip for now</button>
             </div>
           </form>
         </div>

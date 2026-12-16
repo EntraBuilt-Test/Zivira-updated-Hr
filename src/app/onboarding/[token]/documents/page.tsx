@@ -161,6 +161,8 @@ export default function EmployeeDocumentUploadPage() {
         <div className="max-w-3xl mx-auto">
           <div className="flex justify-between items-center mb-8">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Upload Documents</h1>
+            {/* Testing helper (Dec 2026): skip to the dashboard; can be removed later. */}
+            <button type="button" onClick={() => router.push("/ess")} className="text-sm font-semibold text-gray-500 hover:text-orange-600 underline">Skip</button>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-8">

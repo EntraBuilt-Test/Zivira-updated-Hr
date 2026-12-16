@@ -94,14 +94,14 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={portal === "EMPLOYEE" ? "e.g. EMP00001" : "admin@zivira.com"}
+              placeholder={portal === "EMPLOYEE" ? "Your employee code, e.g. E0107" : "admin@zivira.com"}
               className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-white focus:ring-2 focus:ring-orange-500 outline-none transition-colors"
             />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              {portal === "EMPLOYEE" ? "Temporary Password" : "Password"}
+              {portal === "EMPLOYEE" ? "Password (temporary one from your welcome mail on first login)" : "Password"}
             </label>
             <input
               type="password"

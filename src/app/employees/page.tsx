@@ -129,10 +129,12 @@ const asOpts = (list: string[]): Opt[] => list.map((v) => ({ value: v, label: v 
 type Form = {
   employeeCode: string; name: string; gender: string; dob: string; joinDate: string; phone: string; secondaryPhone: string; email: string;
   designation: string; division: string; reportingManager: string; hq: string; department: string; employmentStatus: string;
+  officeStaff: boolean;
 };
 const BLANK: Form = {
   employeeCode: "", name: "", gender: "Male", dob: "", joinDate: "", phone: "", secondaryPhone: "", email: "",
-  designation: "", division: "Zivira", reportingManager: "", hq: "", department: "Sales", employmentStatus: "PROBATION"
+  designation: "", division: "Zivira", reportingManager: "", hq: "", department: "Sales", employmentStatus: "PROBATION",
+  officeStaff: false
 };
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
@@ -269,6 +271,7 @@ export default function EmployeesPage() {
         if (statusFilter === "ACTIVE" && e.status !== "ACTIVE") return false;
         if (statusFilter === "INACTIVE" && e.status === "ACTIVE") return false;
         if (["PROBATION", "TRAINEE", "CONFIRMED"].includes(statusFilter) && (e.status !== "ACTIVE" || s(e.employmentStatus) !== statusFilter)) return false;
+        if (statusFilter === "OFFICE" && !(e.status === "ACTIVE" && e.officeStaff)) return false;
         if (divisionFilter !== "ALL" && lc(e.division) !== lc(divisionFilter)) return false;
         if (!q) return true;
         return [e.employeeCode, e.name, e.designation, e.territory, e.division, e.phone, e.email, e.department].some((v) => lc(v).includes(q));
@@ -299,6 +302,34 @@ export default function EmployeesPage() {
     setForm({ ...BLANK, division: divisionNames.includes("Zivira") ? "Zivira" : divisionNames[0] ?? "Zivira", employeeCode: nextEmployeeCode(employees) });
     setFormMode("add");
   }
+  // Office staff on / off (HR portal "Employee Login" for onboarding details + payslips).
+  async function toggleOfficeStaff(emp: Employee) {
+    const on = !emp.officeStaff;
+    const msg = on
+      ? `Give ${emp.name} (${emp.employeeCode}) the HR portal Employee Login?\n\nTheir login moves from the Field / Manager app to the HR portal (onboarding details and payslips). A mail with the link, username and password "password" is sent to their Email ID.`
+      : `Remove the HR portal login of ${emp.name} (${emp.employeeCode})?\n\nTheir login goes back to the Field / Manager app.`;
+    if (!window.confirm(msg)) return;
+    setBusy(true); setError("");
+    try {
+      const r = await apiClient.setOfficeStaff(s(emp.employeeCode), on, on);
+      setLoginInfo({ name: s(emp.name), username: r.data.username, password: r.data.password, created: false, app: r.data.app, appUrl: r.data.appUrl ?? undefined,
+        ...(r.data.mail ? { mailOk: r.data.mail.ok, mailTo: r.data.mail.to, mailError: r.data.mail.error } : {}) });
+      setNotice(on ? `${emp.name} now uses the HR portal Employee Login.` : `${emp.name} uses the Field / Manager app login again.`);
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to change the login"); }
+    finally { setBusy(false); }
+  }
+  // Office staff: (re)send the HR portal login mail. Password goes back to "password"; they set their own at login.
+  async function sendOfficeMail(emp: Employee) {
+    if (!window.confirm(`Send the HR portal login mail to ${emp.name} (${s(emp.email) || "no Email ID"})?\n\nTheir password is reset to "password" and they set their own at first login.`)) return;
+    setBusy(true); setError("");
+    try {
+      const r = await apiClient.setOfficeStaff(s(emp.employeeCode), true, true);
+      setLoginInfo({ name: s(emp.name), username: r.data.username, password: r.data.password, created: false, app: r.data.app, appUrl: r.data.appUrl ?? undefined,
+        ...(r.data.mail ? { mailOk: r.data.mail.ok, mailTo: r.data.mail.to, mailError: r.data.mail.error } : {}) });
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to send"); }
+    finally { setBusy(false); }
+  }
   // New joiner in an inactive employee's place: position details filled in from the old person.
   function openReplace(e: Employee) {
     setFormError("");
@@ -317,7 +348,7 @@ export default function EmployeesPage() {
       employeeCode: s(e.employeeCode), name: s(e.name), gender: s(e.gender) || "Male", dob: dateOnly(e.dob), joinDate: dateOnly(e.joinDate),
       phone: s(e.phone), secondaryPhone: s(e.secondaryPhone), email: s(e.email), designation, division: s(e.division) || "Zivira",
       reportingManager: s(e.reportingManager), hq: s(e.territory), department: s(e.department) || "Sales",
-      employmentStatus: s(e.employmentStatus) || "PROBATION"
+      employmentStatus: s(e.employmentStatus) || "PROBATION", officeStaff: Boolean(e.officeStaff)
     });
     setFormMode("edit");
   }
@@ -348,7 +379,7 @@ export default function EmployeesPage() {
     setSaving(true);
     try {
       if (formMode === "add") {
-        const created = await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE", ...(replacing ? { replacesEmployeeCode: replacing.employeeCode } : {}) } as never);
+        const created = await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE", ...(form.officeStaff ? { officeStaff: true } : {}), ...(replacing ? { replacesEmployeeCode: replacing.employeeCode } : {}) } as never);
         const rp = created.replacement;
         // Login + onboarding + welcome mail are done by the backend for Field / Manager staff.
         const ob = created.onboarding;
@@ -368,6 +399,11 @@ export default function EmployeesPage() {
       } else {
         if (!form.reportingManager) body.reportingManager = "";
         await apiClient.updateEmployee(form.employeeCode, body);
+        const before = employees.find((x) => s(x.employeeCode) === form.employeeCode);
+        if (Boolean(before?.officeStaff) !== form.officeStaff) {
+          const r = await apiClient.setOfficeStaff(form.employeeCode, form.officeStaff, false);
+          setLoginInfo({ name: form.name.trim(), username: r.data.username, password: r.data.password, created: false, app: r.data.app, appUrl: r.data.appUrl ?? undefined });
+        }
         setNotice(`${form.name.trim()} (${form.employeeCode}) updated.`);
       }
       setFormMode(null);
@@ -632,6 +668,9 @@ export default function EmployeesPage() {
             <button type="button" onClick={() => setStatusFilter("CONFIRMED")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "CONFIRMED" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Confirmed ({countBy("CONFIRMED")})
             </button>
+            <button type="button" onClick={() => setStatusFilter("OFFICE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "OFFICE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+              Office staff ({employees.filter((e) => e.status === "ACTIVE" && e.officeStaff).length})
+            </button>
             <button type="button" onClick={() => setStatusFilter("INACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "INACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Resigned / Inactive ({employees.length - activeCount})
             </button>
@@ -676,6 +715,7 @@ export default function EmployeesPage() {
                         <div className="flex flex-col min-w-0">
                           <Link href={`/employees/${emp.employeeCode}`} className="font-label-lg text-label-lg text-on-surface hover:text-primary transition-colors text-left truncate">{emp.name}</Link>
                           <span className="font-body-sm text-body-sm text-on-surface-variant truncate">{s(emp.email) || "—"}</span>
+                          {emp.officeStaff ? <span className="mt-0.5 self-start text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: "#ede9fe", color: "#5b21b6" }} title="Logs in to the HR portal Employee Login">Office staff · HR login</span> : null}
                         </div>
                       </div>
                     </td>
@@ -739,6 +779,8 @@ export default function EmployeesPage() {
                 <button type="button" className={item} style={st} onClick={() => { setRowMenu(null); openEdit(emp); }}>Edit details</button>
                 <Link href={`/change-password?code=${encodeURIComponent(s(emp.employeeCode))}`} className={item} style={st} onClick={() => setRowMenu(null)}>Change Password</Link>
                 <button type="button" className={item} style={st} disabled={busy} onClick={() => { setRowMenu(null); void resetLogin(emp); }}>Reset Login</button>
+                {emp.officeStaff ? <button type="button" className={item} style={st} disabled={busy} onClick={() => { setRowMenu(null); void sendOfficeMail(emp); }}>Send HR portal login mail</button> : null}
+                <button type="button" className={item} style={st} disabled={busy} onClick={() => { setRowMenu(null); void toggleOfficeStaff(emp); }}>{emp.officeStaff ? "Remove HR portal login (office staff)" : "Give HR portal login (office staff)"}</button>
                 <button type="button" className="block w-full text-left hover:bg-red-50" style={{ ...st, color: "#b91c1c" }} onClick={() => { setRowMenu(null); setResignFor(emp); setResignDate(""); }}>Mark Resigned</button>
               </>
             ) : (
@@ -789,6 +831,10 @@ export default function EmployeesPage() {
             <Field label="HQ"><Select value={form.hq} options={asOpts(hqOptions)} placeholder={hqOptions.length ? "Select HQ" : "No HQ found"} onChange={(v) => setForm({ ...form, hq: v })} /></Field>
             <Field label="Department"><Select value={form.department} options={asOpts(DEPARTMENTS.includes(form.department) ? DEPARTMENTS : [...DEPARTMENTS, form.department])} onChange={(v) => setForm({ ...form, department: v })} /></Field>
             <Field label="Employee Status"><Select value={form.employmentStatus} options={EMPLOYMENT_STATUS} onChange={(v) => setForm({ ...form, employmentStatus: v })} /></Field>
+            <label className="md:col-span-2 flex items-start gap-2 rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={form.officeStaff} onChange={(e) => setForm({ ...form, officeStaff: e.target.checked })} />
+              <span><strong>Office staff</strong> - uses the HR portal <em>Employee Login</em> (onboarding details and payslips only) instead of the Field / Manager app.</span>
+            </label>
             {formError ? <div className="md:col-span-2 text-sm" style={{ color: "#b91c1c" }}>{formError}</div> : null}
             <div className="md:col-span-2 flex justify-end gap-2 pt-2">
               <button type="button" className={`${btn} border border-gray-300 dark:border-gray-700`} onClick={() => setFormMode(null)}>Cancel</button>
@@ -850,10 +896,10 @@ export default function EmployeesPage() {
           </div>
           {loginInfo.app ? (
             <>
-              <p className="text-xs text-gray-500 mt-2">On first login they set their own password and must fill the onboarding form{loginInfo.onboardingId ? ` (${loginInfo.onboardingId})` : ""} before using the app.</p>
-              <div className="mt-3 rounded-lg px-3 py-2 text-sm" style={loginInfo.mailOk ? { background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" } : { background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b" }}>
+              <p className="text-xs text-gray-500 mt-2">{loginInfo.onboardingId ? `On first login they set their own password and must fill the onboarding form (${loginInfo.onboardingId}) before using the app.` : "On first login they set their own password."}</p>
+              {loginInfo.mailOk === undefined ? null : <div className="mt-3 rounded-lg px-3 py-2 text-sm" style={loginInfo.mailOk ? { background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" } : { background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b" }}>
                 {loginInfo.mailOk ? <>Welcome mail sent to <strong>{loginInfo.mailTo}</strong>.</> : <>Welcome mail NOT sent: {loginInfo.mailError || "unknown error"}. Please share these details with the employee directly.</>}
-              </div>
+              </div>}
             </>
           ) : null}
           <div className="flex justify-end mt-4">

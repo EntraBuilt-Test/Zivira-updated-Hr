@@ -48,7 +48,7 @@ export default function CreatePasswordPage({ params }: { params: { token: string
       try {
         const profile = await apiClient.essProfile();
         const status = profile.data.onboardingStatus;
-        if (status === "SUBMITTED" || status === "COMPLETED") {
+        if (status === "SUBMITTED" || status === "COMPLETED" || status === "NOT_STARTED") {
           router.push("/ess");
         } else {
           router.push("/onboarding/me/form");

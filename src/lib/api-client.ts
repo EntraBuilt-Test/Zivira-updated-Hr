@@ -38,6 +38,7 @@ export type Employee = {
   [key: string]: unknown;
   replacedByCode?: string | null;
   replacesEmployeeCode?: string | null;
+  officeStaff?: boolean | null;
 };
 
 export type SalaryStructure = {
@@ -481,6 +482,10 @@ export const apiClient = {
   updateEmployee: (employeeCode: string, body: Record<string, unknown>) =>
     request<Employee & { relinked?: number }>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify(body) }),
   exitSummary: (employeeCode: string) => request<ExitSummary>(`/company/employees/${encodeURIComponent(employeeCode)}/exit-summary`),
+  // Dec 2026 -- office staff: HR portal "Employee Login" on / off.
+  setOfficeStaff: (employeeCode: string, enabled: boolean, sendMail = false) =>
+    request<{ employeeCode: string; officeStaff: boolean; username: string; password: string; app: string; appUrl: string | null; mail: { ok: boolean; error?: string; to?: string } | null }>(
+      `/company/employees/${encodeURIComponent(employeeCode)}/office-staff`, { method: "POST", body: JSON.stringify({ enabled, sendMail }) }),
   resignEmployee: (employeeCode: string, leftDate: string) =>
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>

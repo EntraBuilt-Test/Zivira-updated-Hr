@@ -131,12 +131,12 @@ export default function EmployeeDashboardPage() {
           <div>
             <h2 className="text-3xl font-bold mb-2">Welcome, {firstName}! 👋</h2>
             <p className="text-orange-100 text-lg">
-              {profile?.onboardingStatus && profile.onboardingStatus !== "COMPLETED"
+              {profile?.onboardingStatus && !["COMPLETED", "NOT_STARTED"].includes(profile.onboardingStatus)
                 ? `Your onboarding is ${profile.onboardingStatus.replace(/_/g, " ").toLowerCase()}.`
                 : "Here is your quick summary."}
             </p>
           </div>
-          {profile?.onboardingStatus && profile.onboardingStatus !== "COMPLETED" && profile.onboardingStatus !== "SUBMITTED" && (
+          {profile?.onboardingStatus && !["COMPLETED", "SUBMITTED", "NOT_STARTED"].includes(profile.onboardingStatus) && (
             <Link href="/onboarding/me/form" className="bg-white dark:bg-gray-900 text-orange-700 hover:bg-orange-50 px-6 py-3 rounded-xl font-bold shadow-sm transition-colors whitespace-nowrap">
               Continue Onboarding
             </Link>

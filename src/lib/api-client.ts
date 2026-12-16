@@ -406,6 +406,7 @@ export type ExitSummary = {
   payroll: {
     lastMonth: { month: string; gross: number; netPay: number; incentive: number; status: string; workingDays?: number; lwpDays?: number } | null;
     bonusMonthly: number | null; bonusAnnual: number | null; ltaMonthly: number | null; ltaAnnual: number | null; grossMonthly: number | null;
+    pending: { total: number; items: { month: string; amount: number | null; status: string; estimated: boolean; days?: number }[]; hasEstimate: boolean; noCtcForEstimate: boolean };
   };
   leave: { year: number | null; rows: { type: string; label: string; quota: number; taken: number; balance: number }[] } | null;
   deductions: { loans: { id: string; reason: string | null; principal: number; emiAmount: number; remainingBalance: number; startMonth: string; status: string }[]; outstanding: number };

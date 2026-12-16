@@ -97,7 +97,8 @@ export function ExitProfile({ employee }: { employee: Employee }) {
 
       {data && tab === "payroll" && (
         <div className={box}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {stat("Pending Salary", rs(data.payroll.pending.total), data.payroll.pending.items.length ? `${data.payroll.pending.items.length} month(s) not paid yet${data.payroll.pending.hasEstimate ? " (includes estimate)" : ""}` : "Nothing pending", data.payroll.pending.total ? "#b45309" : undefined)}
             {stat("Last Month Salary", rs(data.payroll.lastMonth?.netPay), data.payroll.lastMonth ? `${monthName(data.payroll.lastMonth.month)} · net pay (gross ${rs(data.payroll.lastMonth.gross)})` : "No payroll run yet")}
             {stat("Bonus", rs(data.payroll.bonusAnnual), data.payroll.bonusMonthly !== null ? `Per year (${rs(data.payroll.bonusMonthly)} per month) - from CTC` : "No CTC loaded")}
             {stat("LTA", rs(data.payroll.ltaAnnual), data.payroll.ltaMonthly !== null ? `Per year (${rs(data.payroll.ltaMonthly)} per month) - from CTC` : "No CTC loaded")}
@@ -110,6 +111,28 @@ export function ExitProfile({ employee }: { employee: Employee }) {
               {` · ${data.payroll.lastMonth.status === "LOCKED" ? "paid" : data.payroll.lastMonth.status === "HR_APPROVED" ? "approved" : "draft"}`}
             </p>
           ) : null}
+          {data.payroll.pending.items.length > 0 && (
+            <div className="mt-5">
+              <h4 className="font-semibold text-gray-800 dark:text-gray-200 mb-2">Pending salary</h4>
+              <table className="w-full text-left text-sm">
+                <thead className="text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
+                  <tr><th className="py-2">Month</th><th className="py-2">Status</th><th className="py-2 text-right">Amount</th></tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+                  {data.payroll.pending.items.map((p) => (
+                    <tr key={p.month + p.status} className="text-gray-800 dark:text-gray-200">
+                      <td className="py-2">{monthName(p.month)}{p.days ? <span className="text-xs text-gray-500"> · {p.days} day(s)</span> : null}</td>
+                      <td className="py-2">{p.status === "NOT_RUN" ? "Payroll not run yet (estimate from CTC)" : p.status === "HR_APPROVED" ? "Approved, not paid" : "Draft, not paid"}</td>
+                      <td className="py-2 text-right font-semibold">{p.amount === null ? "—" : rs(p.amount)}</td>
+                    </tr>
+                  ))}
+                  <tr className="font-bold text-gray-900 dark:text-gray-100"><td className="py-2" colSpan={2}>Total pending</td><td className="py-2 text-right">{rs(data.payroll.pending.total)}</td></tr>
+                </tbody>
+              </table>
+              {data.payroll.pending.noCtcForEstimate ? <p className="text-xs mt-2" style={{ color: "#b45309" }}>No CTC loaded, so months without a payroll run cannot be estimated. Load the CTC or run payroll for these months.</p> : null}
+              {data.payroll.pending.hasEstimate && !data.payroll.pending.noCtcForEstimate ? <p className="text-xs text-gray-500 mt-2">Estimate = CTC gross monthly × days worked ÷ days in month (before LOP / deductions). Run payroll for the exact amount.</p> : null}
+            </div>
+          )}
         </div>
       )}
 

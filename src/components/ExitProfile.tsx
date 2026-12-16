@@ -130,7 +130,7 @@ export function ExitProfile({ employee }: { employee: Employee }) {
                 </tbody>
               </table>
               {data.payroll.pending.noCtcForEstimate ? <p className="text-xs mt-2" style={{ color: "#b45309" }}>No CTC loaded, so months without a payroll run cannot be estimated. Load the CTC or run payroll for these months.</p> : null}
-              {data.payroll.pending.hasEstimate && !data.payroll.pending.noCtcForEstimate ? <p className="text-xs text-gray-500 mt-2">Estimate = CTC gross monthly × days worked ÷ days in month (before LOP / deductions). Run payroll for the exact amount.</p> : null}
+              {data.payroll.pending.hasEstimate && !data.payroll.pending.noCtcForEstimate ? <p className="text-xs text-gray-500 mt-2">Estimate = CTC gross monthly × days worked ÷ days in month (before LOP / deductions). Only months from when payroll started in the system are counted (only the exit month if payroll was never run). Run payroll for the exact amount.</p> : null}
             </div>
           )}
         </div>

@@ -184,15 +184,16 @@ export default function ExitPage() {
             <thead className="bg-surface-container-low/70 text-on-surface-variant font-label-xs-caps text-label-xs-caps uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md">
               <tr>
                 {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Joined", "Left On", "Service", "Position"].map((h, i) => (
-                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : i === 9 ? "pl-space-md pr-space-lg" : "px-space-md"}`} scope="col">{h}</th>
+                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">{h}</th>
                 ))}
+                <th className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap" scope="col">View</th>
               </tr>
             </thead>
             <tbody className="text-body-md font-body-md">
               {loading && employees.length === 0 ? (
-                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">Loading...</td></tr>
+                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">Loading...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No exits found.</td></tr>
+                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">No exits found.</td></tr>
               ) : rows.map((e) => (
                 <tr key={e.id || s(e.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors border-b border-surface-container-high last:border-b-0">
                   <td className="py-3.5 pl-space-lg pr-space-md whitespace-nowrap">
@@ -225,6 +226,11 @@ export default function ExitPage() {
                     {e.replacedByCode
                       ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md bg-secondary-fixed/50 text-secondary"><span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>Filled · {nameOf(e.replacedByCode)}</span>
                       : <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md" style={{ background: "#fef3c7", color: "#92400e" }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: "#d97706" }}></span>Not filled</span>}
+                  </td>
+                  <td className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap">
+                    <Link href={`/employees/${e.employeeCode}`} className="inline-flex p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors" title="View exit details">
+                      <span className="material-symbols-outlined text-[18px]">visibility</span>
+                    </Link>
                   </td>
                 </tr>
               ))}

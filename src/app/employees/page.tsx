@@ -208,6 +208,21 @@ export default function EmployeesPage() {
     } catch { /* keep defaults */ }
   }
   useEffect(() => { void load(); void loadMasters(); }, []);
+  // Exit page "Replace" -> /employees?replace=<code>: open the new-joiner form for that inactive employee once the list is loaded.
+  const [replaceAsked, setReplaceAsked] = useState(false);
+  useEffect(() => {
+    if (replaceAsked || !employees.length) return;
+    let code = "";
+    try { code = new URLSearchParams(window.location.search).get("replace") || ""; } catch { /* non-browser */ }
+    setReplaceAsked(true);
+    if (!code) return;
+    const emp = employees.find((e) => s(e.employeeCode).toUpperCase() === code.toUpperCase());
+    try { const u = new URL(window.location.href); u.searchParams.delete("replace"); window.history.replaceState(null, "", u.toString()); } catch { /* ignore */ }
+    if (!emp) { setError(`Employee ${code} not found.`); return; }
+    if (emp.status === "ACTIVE") { setError(`${emp.name} (${emp.employeeCode}) is still active. Mark them resigned first.`); return; }
+    if (emp.replacedByCode) { setError(`${emp.name} (${emp.employeeCode}) was already replaced.`); return; }
+    openReplace(emp);
+  }, [employees, replaceAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byCode = useMemo(() => new Map(employees.map((e) => [s(e.employeeCode), e])), [employees]);
   const hqState = useMemo(() => {

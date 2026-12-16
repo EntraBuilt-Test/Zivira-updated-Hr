@@ -173,6 +173,8 @@ export default function ExitPage() {
             {([["ALL", "All time"], ["MONTH", "This month"], ["3M", "Last 3 months"], ["FY", "This financial year"]] as const).map(([k, l]) => (
               <button key={k} type="button" onClick={() => setPeriod(k)} className={chip(period === k)}>{l}</button>
             ))}
+            {/* FFS (Full & Final Settlement) - placeholder, function to be decided by HR */}
+            <button type="button" className="ml-1 px-3.5 py-1.5 rounded-full font-label-md text-label-md border transition-colors hover:bg-orange-50" style={{ borderColor: "#fdba74", color: "#ea580c" }} title="FFS">FFS</button>
           </div>
           <span className="hidden md:inline text-on-surface-variant font-label-md text-label-md">{rows.length} shown · Latest exit first</span>
         </div>

@@ -23,9 +23,9 @@ function tenure(join: unknown, end: unknown) {
   return parts.length ? parts.join(" ") : "Less than a month";
 }
 
-type Tab = "payroll" | "leave" | "deduction" | "pfesi";
+type Tab = "payroll" | "ctc" | "leave" | "deduction" | "pfesi";
 const TABS: { key: Tab; label: string }[] = [
-  { key: "payroll", label: "Payroll" }, { key: "leave", label: "Leave Balance" }, { key: "deduction", label: "Deduction" }, { key: "pfesi", label: "PF / ESI" }
+  { key: "payroll", label: "Payroll" }, { key: "ctc", label: "Salary (CTC)" }, { key: "leave", label: "Leave Balance" }, { key: "deduction", label: "Deduction" }, { key: "pfesi", label: "PF / ESI" }
 ];
 
 export function ExitProfile({ employee }: { employee: Employee }) {
@@ -33,6 +33,10 @@ export function ExitProfile({ employee }: { employee: Employee }) {
   const [tab, setTab] = useState<Tab>("payroll");
   const [data, setData] = useState<ExitSummary | null>(null);
   const [error, setError] = useState("");
+  const [ctc, setCtc] = useState<Array<Record<string, unknown>> | null>(null);
+  useEffect(() => {
+    apiClient.employeeCtc(s(employee.employeeCode)).then((r) => setCtc(r.data as Array<Record<string, unknown>>)).catch(() => setCtc([]));
+  }, [employee.employeeCode]);
   useEffect(() => {
     apiClient.exitSummary(s(employee.employeeCode)).then((r) => setData(r.data)).catch((e) => setError(e instanceof Error ? e.message : "Unable to load"));
   }, [employee.employeeCode]);
@@ -108,6 +112,43 @@ export function ExitProfile({ employee }: { employee: Employee }) {
           ) : null}
         </div>
       )}
+
+      {tab === "ctc" && (() => {
+        const rows: [string, string, boolean?][] = [
+          ["Basic", "basic"], ["HRA", "hra"], ["Edu", "edu"], ["Medical", "medical"], ["Uniform", "uniform"], ["Bonus", "bonus"], ["LTA", "lta"],
+          ["Supplementary Allowance", "supplementary"], ["Gross Monthly", "grossMonthly", true], ["Gross Annual", "grossAnnual", true],
+          ["PF (annual)", "pf"], ["Bonus (annual)", "bonusAnnual"], ["Gratuity (annual)", "gratuityAnnual"], ["LTA (annual)", "ltaAnnual"], ["Total CTC (annual)", "totalCtc", true]
+        ];
+        const cols = (ctc ?? []).slice().sort((a, b) => (a.version === "CURRENT" ? -1 : 1) - (b.version === "CURRENT" ? -1 : 1));
+        const money = (v: unknown) => (typeof v === "number" ? `₹ ${Math.round(v).toLocaleString("en-IN")}` : "—");
+        return (
+          <div className={box}>
+            {ctc === null ? empty("Loading…") : cols.length === 0 ? empty("No CTC loaded for this employee.") : (
+              <table className="w-full text-left text-sm">
+                <thead className="text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
+                  <tr>
+                    <th className="py-2">Component</th>
+                    {cols.map((c) => (
+                      <th key={String(c.version)} className="py-2 text-right">
+                        {c.version === "CURRENT" ? "Current" : "Revised"}
+                        {c.effectiveFrom ? <span className="block text-xs font-normal">from {showDate(c.effectiveFrom)}</span> : null}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
+                  {rows.map(([lbl, k, strong]) => (
+                    <tr key={k} className={strong ? "font-semibold text-gray-900 dark:text-gray-100" : "text-gray-700 dark:text-gray-300"}>
+                      <td className="py-2">{lbl}</td>
+                      {cols.map((c) => <td key={String(c.version)} className="py-2 text-right">{money(c[k])}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        );
+      })()}
 
       {data && tab === "leave" && (
         <div className={box}>

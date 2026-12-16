@@ -5,11 +5,22 @@ import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { useEffect, useState } from "react";
 import { Toaster, toast } from "react-hot-toast";
+import { getStoredUser } from "@/lib/api-client";
+
+// Pages an employee (office staff, "Employee Login") may use: login, their own ESS pages and their own onboarding.
+// These never show the HR menu.
+export const isEmployeeArea = (p: string) => p === "/" || p.startsWith("/ess") || p === "/onboarding/me" || p.startsWith("/onboarding/me/");
 
 export default function ClientLayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isNoSidebar = pathname === "/" || pathname.startsWith("/ess");
+  const isNoSidebar = isEmployeeArea(pathname);
   const [isCollapsed, setIsCollapsed] = useState(false);
+
+  // An employee login must never see HR screens: send them to their own dashboard.
+  useEffect(() => {
+    const u = getStoredUser();
+    if (u?.portal === "EMPLOYEE" && !isEmployeeArea(pathname)) window.location.replace("/ess");
+  }, [pathname]);
 
   return (
     <>

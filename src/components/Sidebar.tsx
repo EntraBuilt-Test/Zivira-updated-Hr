@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { clearToken } from "@/lib/api-client";
+import { isEmployeeArea } from "@/components/ClientLayoutWrapper";
 
 export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {} }: { isCollapsed?: boolean, setIsCollapsed?: (val: boolean) => void }) {
   const pathname = usePathname();
   
-  if (pathname.startsWith("/ess") || pathname === "/") return null;
+  if (isEmployeeArea(pathname)) return null;
 
   return (
     <aside className={`z-50 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-r border-gray-200 dark:border-gray-800 h-screen flex flex-col fixed left-0 top-0 transition-all duration-300 ${isCollapsed ? 'w-16' : 'w-64'}`}>

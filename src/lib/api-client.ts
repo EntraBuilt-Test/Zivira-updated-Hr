@@ -400,6 +400,20 @@ export type AppOnboarding = {
   skipped?: string; username?: string; tempPassword?: string; appName?: string; appUrl?: string; onboardingId?: string;
   mail?: { ok: boolean; error?: string; to?: string };
 };
+// Dec 2026 -- Exit profile summary (GET /company/employees/:code/exit-summary).
+export type ExitSummary = {
+  employeeCode: string; name: string; territory?: string | null; joinDate?: string | null; leftDate?: string | null; status?: string;
+  payroll: {
+    lastMonth: { month: string; gross: number; netPay: number; incentive: number; status: string; workingDays?: number; lwpDays?: number } | null;
+    bonusMonthly: number | null; bonusAnnual: number | null; ltaMonthly: number | null; ltaAnnual: number | null; grossMonthly: number | null;
+  };
+  leave: { year: number | null; rows: { type: string; label: string; quota: number; taken: number; balance: number }[] } | null;
+  deductions: { loans: { id: string; reason: string | null; principal: number; emiAmount: number; remainingBalance: number; startMonth: string; status: string }[]; outstanding: number };
+  pfEsi: {
+    uan: string | null; esiNumber: string | null; months: number; pfEmployee: number; pfEmployer: number; esiEmployee: number; esiEmployer: number;
+    lastMonth: { month: string; pfEmployee: number; pfEmployer: number; esiEmployee: number; esiEmployer: number } | null; ctcPfAnnual: number | null;
+  };
+};
 export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string };
 
 export type HrUploadResult = {
@@ -465,6 +479,7 @@ export const apiClient = {
   // Field Force Employees tab (moved from Admin).
   updateEmployee: (employeeCode: string, body: Record<string, unknown>) =>
     request<Employee & { relinked?: number }>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  exitSummary: (employeeCode: string) => request<ExitSummary>(`/company/employees/${encodeURIComponent(employeeCode)}/exit-summary`),
   resignEmployee: (employeeCode: string, leftDate: string) =>
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>

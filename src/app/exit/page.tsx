@@ -1,8 +1,8 @@
 "use client";
 
 // Exit (HR, Dec 2026) - everyone who resigned / left, same look as the Employee Directory.
-// Data stays saved (inactive). Actions: view profile, "Replace with new joiner" (opens the
-// Employee Directory's Add form filled with the old person's position), Mark Resignation.
+// Data stays saved (inactive). Click a name for the exit profile. ("Replace with new joiner" is in the
+// Employee Directory ⋮ menu.) Mark Resignation button.
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiClient, type Employee } from "@/lib/api-client";
@@ -25,7 +25,6 @@ function service(join: unknown, left: string) {
 const fyStart = () => { const d = new Date(); const y = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-04-01`; };
 
 type Period = "ALL" | "MONTH" | "3M" | "FY";
-type Fill = "ALL" | "OPEN" | "FILLED";
 
 export default function ExitPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -35,7 +34,6 @@ export default function ExitPage() {
   const [search, setSearch] = useState("");
   const [division, setDivision] = useState("ALL");
   const [period, setPeriod] = useState<Period>("ALL");
-  const [fill, setFill] = useState<Fill>("ALL");
   const [resignOpen, setResignOpen] = useState(false);
   const [rq, setRq] = useState("");
   const [pick, setPick] = useState<Employee | null>(null);
@@ -68,11 +66,10 @@ export default function ExitPage() {
     const q = lc(search);
     return exits
       .filter((e) => inPeriod(e, period))
-      .filter((e) => (fill === "ALL" ? true : fill === "FILLED" ? !!e.replacedByCode : !e.replacedByCode))
       .filter((e) => division === "ALL" || lc(e.division) === lc(division))
       .filter((e) => !q || [e.employeeCode, e.name, e.designation, e.territory, e.division, e.phone, e.email].some((v) => lc(v).includes(q)))
       .sort((a, b) => (leftOf(b) || "").localeCompare(leftOf(a) || "") || s(a.name).localeCompare(s(b.name)));
-  }, [exits, search, division, period, fill]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [exits, search, division, period]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openCount = exits.filter((e) => !e.replacedByCode).length;
   async function exportExcel() {
@@ -125,7 +122,7 @@ export default function ExitPage() {
               <span className="font-label-xs-caps text-label-xs-caps text-primary uppercase tracking-wider">Employee Lifecycle</span>
             </div>
             <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">Exit</h1>
-            <p className="font-body-md text-body-md text-on-surface-variant mt-0.5">Employees who resigned or left. Their data stays saved as inactive; fill the position with a new joiner from here.</p>
+            <p className="font-body-md text-body-md text-on-surface-variant mt-0.5">Employees who resigned or left. Their data stays saved as inactive. Click a name to see the exit details.</p>
           </div>
           <div className="flex flex-wrap items-center gap-space-sm">
             <button type="button" onClick={() => { setResignOpen(true); setError(""); }} className="flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg hover:brightness-105 transition-all shadow-sm">
@@ -176,10 +173,6 @@ export default function ExitPage() {
             {([["ALL", "All time"], ["MONTH", "This month"], ["3M", "Last 3 months"], ["FY", "This financial year"]] as const).map(([k, l]) => (
               <button key={k} type="button" onClick={() => setPeriod(k)} className={chip(period === k)}>{l}</button>
             ))}
-            <span className="mx-1 text-on-surface-variant">|</span>
-            <button type="button" onClick={() => setFill("ALL")} className={chip(fill === "ALL")}>All ({exits.length})</button>
-            <button type="button" onClick={() => setFill("OPEN")} className={chip(fill === "OPEN")}>Position not filled ({openCount})</button>
-            <button type="button" onClick={() => setFill("FILLED")} className={chip(fill === "FILLED")}>Replaced ({exits.length - openCount})</button>
           </div>
           <span className="hidden md:inline text-on-surface-variant font-label-md text-label-md">{rows.length} shown · Latest exit first</span>
         </div>
@@ -191,16 +184,15 @@ export default function ExitPage() {
             <thead className="bg-surface-container-low/70 text-on-surface-variant font-label-xs-caps text-label-xs-caps uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md">
               <tr>
                 {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Joined", "Left On", "Service", "Position"].map((h, i) => (
-                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">{h}</th>
+                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : i === 9 ? "pl-space-md pr-space-lg" : "px-space-md"}`} scope="col">{h}</th>
                 ))}
-                <th className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap" scope="col">Actions</th>
               </tr>
             </thead>
             <tbody className="text-body-md font-body-md">
               {loading && employees.length === 0 ? (
-                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">Loading...</td></tr>
+                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">Loading...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">No exits found.</td></tr>
+                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No exits found.</td></tr>
               ) : rows.map((e) => (
                 <tr key={e.id || s(e.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors border-b border-surface-container-high last:border-b-0">
                   <td className="py-3.5 pl-space-lg pr-space-md whitespace-nowrap">
@@ -233,18 +225,6 @@ export default function ExitPage() {
                     {e.replacedByCode
                       ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md bg-secondary-fixed/50 text-secondary"><span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>Filled · {nameOf(e.replacedByCode)}</span>
                       : <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-label-md text-label-md" style={{ background: "#fef3c7", color: "#92400e" }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: "#d97706" }}></span>Not filled</span>}
-                  </td>
-                  <td className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1">
-                      <Link href={`/employees/${e.employeeCode}`} className="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors" title="View profile">
-                        <span className="material-symbols-outlined text-[18px]">visibility</span>
-                      </Link>
-                      {!e.replacedByCode && (
-                        <Link href={`/employees?replace=${encodeURIComponent(s(e.employeeCode))}`} className="px-2.5 py-1 rounded-lg text-xs font-semibold border hover:bg-orange-50" style={{ borderColor: "#fdba74", color: "#ea580c" }} title="Add the new joiner in this position">
-                          Replace
-                        </Link>
-                      )}
-                    </div>
                   </td>
                 </tr>
               ))}

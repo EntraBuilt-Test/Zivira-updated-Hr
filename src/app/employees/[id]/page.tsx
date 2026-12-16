@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { ExitProfile } from "@/components/ExitProfile";
 import { apiClient, addSavedCredential, type Employee, type Onboarding, type Attendance, type LeaveApplication } from "@/lib/api-client";
 
 export default function EmployeeProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -117,6 +118,9 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
   if (!employee) {
     return <div className="max-w-5xl mx-auto py-12 text-center text-gray-400">Employee {employeeId} not found.</div>;
   }
+
+  // Dec 2026 -- resigned / inactive: exit view only (HQ, joining, end date, tenure; Payroll, Leave Balance, Deduction, PF / ESI).
+  if (employee.status !== "ACTIVE") return <ExitProfile employee={employee} />;
 
   const handleSaveCredentials = () => {
     if (!credentials) return;

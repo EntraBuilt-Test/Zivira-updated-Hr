@@ -36,6 +36,8 @@ export type Employee = {
   drivingLicense?: string | null;
   status: "ACTIVE" | "INACTIVE";
   [key: string]: unknown;
+  replacedByCode?: string | null;
+  replacesEmployeeCode?: string | null;
 };
 
 export type SalaryStructure = {
@@ -459,7 +461,7 @@ export const apiClient = {
   // (same pattern already used by employees/[id]/payroll/page.tsx).
   employees: () => request<Employee[]>("/company/employees"),
   createEmployee: (input: Omit<Employee, "id" | "status"> & { status?: "ACTIVE" | "INACTIVE" }) =>
-    request<Employee>("/company/employees", { method: "POST", body: JSON.stringify(input) }) as Promise<{ data: Employee; onboarding?: AppOnboarding }>,
+    request<Employee>("/company/employees", { method: "POST", body: JSON.stringify(input) }) as Promise<{ data: Employee; onboarding?: AppOnboarding; replacement?: { replacedCode: string; replacedName: string; teamMoved: number; vacanciesMoved: number; chemistsMoved: number; sfcCopied: number } | null }>,
   // Field Force Employees tab (moved from Admin).
   updateEmployee: (employeeCode: string, body: Record<string, unknown>) =>
     request<Employee & { relinked?: number }>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify(body) }),

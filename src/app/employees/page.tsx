@@ -174,6 +174,8 @@ export default function EmployeesPage() {
   const [rowMenu, setRowMenu] = useState<{ code: string; top: number; right: number } | null>(null);
 
   const [formMode, setFormMode] = useState<"add" | "edit" | null>(null);
+  // Dec 2026 -- "Replace with new joiner": the inactive employee whose position the new person takes.
+  const [replacing, setReplacing] = useState<Employee | null>(null);
   const [form, setForm] = useState<Form>({ ...BLANK });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -278,10 +280,22 @@ export default function EmployeesPage() {
 
   function openAdd() {
     setFormError("");
+    setReplacing(null);
     setForm({ ...BLANK, division: divisionNames.includes("Zivira") ? "Zivira" : divisionNames[0] ?? "Zivira", employeeCode: nextEmployeeCode(employees) });
     setFormMode("add");
   }
+  // New joiner in an inactive employee's place: position details filled in from the old person.
+  function openReplace(e: Employee) {
+    setFormError("");
+    setReplacing(e);
+    setForm({
+      ...BLANK, employeeCode: nextEmployeeCode(employees), designation: s(e.designation), division: s(e.division) || "Zivira",
+      hq: s(e.territory), reportingManager: s(e.reportingManager), department: s(e.department) || "Sales", employmentStatus: "PROBATION"
+    });
+    setFormMode("add");
+  }
   function openEdit(e: Employee) {
+    setReplacing(null);
     setFormError("");
     const designation = s(e.designation) || ROLE_TO_DESIGNATION[s(e.role)] || "";
     setForm({
@@ -319,7 +333,8 @@ export default function EmployeesPage() {
     setSaving(true);
     try {
       if (formMode === "add") {
-        const created = await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE" } as never);
+        const created = await apiClient.createEmployee({ ...body, employeeCode: form.employeeCode.trim().toUpperCase(), status: "ACTIVE", ...(replacing ? { replacesEmployeeCode: replacing.employeeCode } : {}) } as never);
+        const rp = created.replacement;
         // Login + onboarding + welcome mail are done by the backend for Field / Manager staff.
         const ob = created.onboarding;
         let loginMsg = "";
@@ -332,7 +347,9 @@ export default function EmployeesPage() {
             setLoginInfo({ name: form.name.trim(), ...lr.data });
           } catch (e) { loginMsg = ` Login was not created: ${e instanceof Error ? e.message : "error"}. Use "Reset Login".`; }
         }
-        setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.trim().toUpperCase()}.${loginMsg}`);
+        const rpMsg = rp ? ` Replaces ${rp.replacedName} (${rp.replacedCode}): ${rp.teamMoved} team member(s), ${rp.chemistsMoved} chemist(s), ${rp.vacanciesMoved} vacant post(s) moved, ${rp.sfcCopied} SFC route(s) copied. Doctors come with the HQ.` : "";
+        setNotice(`${form.name.trim()} added with Employee Code ${form.employeeCode.trim().toUpperCase()}.${rpMsg}${loginMsg}`);
+        setReplacing(null);
       } else {
         if (!form.reportingManager) body.reportingManager = "";
         await apiClient.updateEmployee(form.employeeCode, body);
@@ -710,15 +727,26 @@ export default function EmployeesPage() {
                 <button type="button" className="block w-full text-left hover:bg-red-50" style={{ ...st, color: "#b91c1c" }} onClick={() => { setRowMenu(null); setResignFor(emp); setResignDate(""); }}>Mark Resigned</button>
               </>
             ) : (
-              <div style={{ ...st, color: "#9ca3af" }}>Resigned - no actions</div>
+              emp.replacedByCode ? (
+                <div style={{ ...st, color: "#6b7280" }}>Replaced by {managerName(emp.replacedByCode)}</div>
+              ) : (
+                <button type="button" className={item} style={{ ...st, color: "#ea580c", fontWeight: 600 }} onClick={() => { setRowMenu(null); openReplace(emp); }}>Replace with new joiner</button>
+              )
             )}
           </div>
         );
       })()}
 
       {formMode && (
-        <Modal title={formMode === "add" ? "Add Employee" : `Edit Employee - ${form.employeeCode}`} onClose={() => setFormMode(null)} wide>
+        <Modal title={formMode === "add" ? (replacing ? `New Joiner - replacing ${replacing.name}` : "Add Employee") : `Edit Employee - ${form.employeeCode}`} onClose={() => { setFormMode(null); setReplacing(null); }} wide>
           <form onSubmit={saveForm} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {formMode === "add" && replacing ? (
+              <div className="md:col-span-2 rounded-lg px-3 py-2 text-sm" style={{ background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412" }}>
+                Taking the position of <strong>{replacing.name} ({replacing.employeeCode})</strong>, inactive. Designation, Division, HQ and Reporting Manager are filled in from {replacing.name} - change them if needed.
+                On save, {replacing.name}&apos;s team, chemists and vacant posts move to the new person and SFC routes are copied. Doctors come with the HQ.
+                {" "}{replacing.name}&apos;s own data (DCR, attendance, salary, documents) stays under {replacing.employeeCode}.
+              </div>
+            ) : null}
             <Field label="Employee Code" hint={formMode === "add" ? <span className="text-[11px] text-gray-400">Next number filled in automatically - you can change it</span> : <span className="text-[11px] text-gray-400">Code cannot be changed after the employee is added</span>}>
               {formMode === "add"
                 ? <input required value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value.toUpperCase().replace(/\s/g, "") })} className={inputCls} style={{ fontWeight: 600 }} placeholder="e.g. E0450" />

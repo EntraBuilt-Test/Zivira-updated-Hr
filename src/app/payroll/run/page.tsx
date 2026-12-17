@@ -43,7 +43,8 @@ export default function RunPayrollPage() {
     setIsGenerating(true);
     try {
       const res = await apiClient.generatePayrollRun(month);
-      toast.success(`Generated ${res.data.length} payroll row(s) for ${month}.`);
+      const refreshed = Array.isArray((res as { refreshed?: unknown }).refreshed) ? ((res as { refreshed?: unknown[] }).refreshed ?? []).length : 0;
+      toast.success(`Generated ${res.data.length} payroll row(s) for ${month}.${refreshed ? ` LWP updated for ${refreshed} draft row(s).` : ""}`);
       load(month);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate payroll");

@@ -26,6 +26,7 @@ function level(d: unknown): { short: string; bg: string; fg: string } {
   const u = s(d).toUpperCase();
   if (/BUSINESS HEAD/.test(u)) return { short: "BH", bg: "#e2e8f0", fg: "#0f172a" };
   if (/DIRECTOR|GENERAL MANAGER|\bGM\b|\bDGM\b|NATIONAL|HEAD/.test(u)) return { short: u.includes("DEPUTY GENERAL") ? "DGM" : tc(s(d)), bg: "#e2e8f0", fg: "#0f172a" };
+  if (/BUSINESS RELATIONSHIP/.test(u)) return { short: "BRM", bg: "#e2e8f0", fg: "#0f172a" };
   if (/ZONAL|ZBM/.test(u)) return { short: "ZBM", bg: "#ede9fe", fg: "#6d28d9" };
   if (/SALES MANAGER|\bSM\b/.test(u)) return { short: "SM", bg: "#ede9fe", fg: "#6d28d9" };
   if (/REGIONAL|RBM/.test(u)) return { short: "RBM", bg: "#dbeafe", fg: "#1d4ed8" };
@@ -34,7 +35,7 @@ function level(d: unknown): { short: string; bg: string; fg: string } {
   if (/BUSINESS EXECUTIVE|\bBE\b/.test(u)) return { short: "BE", bg: "#ffedd5", fg: "#c2410c" };
   return { short: tc(s(d)) || "—", bg: "#f1f5f9", fg: "#475569" };
 }
-const Chip = ({ d }: { d: unknown }) => { const l = level(d); return <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: l.bg, color: l.fg }}>{l.short}</span>; };
+const Chip = ({ d }: { d: unknown }) => { const l = level(d); return <span className="inline-block shrink-0 w-14 text-center px-1 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis" title={s(d)} style={{ background: l.bg, color: l.fg }}>{l.short}</span>; };
 
 type TreeItem = { e: Employee; depth: number; team: number };
 // Organogram order: top people (no active manager) by team size, then each manager's team under them.
@@ -103,8 +104,7 @@ function TeamPicker({ tree, value, onChange }: { tree: TreeItem[]; value: string
               return (
                 <button key={s(t.e.employeeCode)} type="button" onClick={() => { onChange(s(t.e.employeeCode)); setOpen(false); setQ(""); }}
                   className={`flex w-full items-center gap-2 text-left py-1.5 pr-3 text-[13px] ${sel ? "" : "hover:bg-gray-100"}`}
-                  style={{ paddingLeft: 16 + (q ? 0 : Math.min(t.depth, 8) * 18), borderLeft: sel ? "3px solid #f97316" : "3px solid transparent", background: sel ? "rgba(249,115,22,0.1)" : undefined }}>
-                  {!q && t.depth > 0 ? <span className="text-gray-300">└</span> : null}
+                  style={{ paddingLeft: 16, borderLeft: sel ? "3px solid #f97316" : "3px solid transparent", background: sel ? "rgba(249,115,22,0.1)" : undefined }}>
                   <Chip d={t.e.designation} />
                   <span className={`truncate ${t.team ? "font-semibold" : ""}`} style={sel ? { color: "#ea580c" } : undefined}>{t.e.name}</span>
                   <span className="text-on-surface-variant text-[12px] truncate">{t.e.territory} · {t.e.employeeCode}</span>
@@ -141,7 +141,6 @@ export default function LeaveEntitlementPage() {
     apiClient.employees().then((r) => setEmps(r.data.filter((e) => e.status === "ACTIVE" && !e.codePending))).catch(() => setEmps([]));
   }, []);
   const tree = useMemo(() => buildTree(emps), [emps]);
-  const depthOf = useMemo(() => new Map(tree.map((t) => [s(t.e.employeeCode), t.depth])), [tree]);
   const orderOf = useMemo(() => new Map(tree.map((t, i) => [s(t.e.employeeCode), i])), [tree]);
 
   async function view() {
@@ -230,14 +229,12 @@ export default function LeaveEntitlementPage() {
   const rootEmp = shown?.root ? emps.find((x) => s(x.employeeCode) === shown.root) : null;
 
   const EmpCells = ({ r, i }: { r: LeaveEntRow; i: number }) => {
-    const d = shown?.root ? Math.max(0, (depthOf.get(r.employeeCode) ?? 0) - (depthOf.get(shown.root) ?? 0)) : 0;
     return (
       <>
         <td className="py-2.5 pl-space-lg pr-2 text-sm text-on-surface-variant">{i + 1}</td>
         <td className="py-2.5 px-3 whitespace-nowrap"><span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">#{r.employeeCode}</span></td>
         <td className="py-2.5 px-3">
-          <div className="flex items-center gap-2" style={{ paddingLeft: Math.min(d, 6) * 14 }}>
-            {d > 0 ? <span className="text-gray-300">└</span> : null}
+          <div className="flex items-center gap-2">
             <div className="flex flex-col min-w-0">
               <span className="font-label-lg text-label-lg text-on-surface truncate">{r.name}{shown?.tab === "Entry" && !r.eligibilitySet ? <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ background: "#fef3c7", color: "#92400e" }}>not set</span> : null}</span>
             </div>

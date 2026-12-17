@@ -283,23 +283,55 @@ export type CompOffSummary = {
 type ApiEnvelope<T> = { data: T; [key: string]: unknown };
 type Portal = "COMPANY_ADMIN" | "EMPLOYEE";
 
-export function getToken() {
+// Dec 2026 -- each browser TAB keeps its own login (HR admin in one tab, an employee in
+// another). sessionStorage is per tab; localStorage only gives a NEW tab the last login
+// to start with. Before this, logging in as an employee in one tab replaced the HR
+// login in every open tab.
+function tabGet(key: string): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  try {
+    const mine = window.sessionStorage.getItem(key);
+    if (mine !== null) return mine;
+    // new tab: start from the last login, then keep it for this tab only
+    const token = window.localStorage.getItem(TOKEN_KEY);
+    if (!token) return null;
+    window.sessionStorage.setItem(TOKEN_KEY, token);
+    const user = window.localStorage.getItem(USER_KEY);
+    if (user !== null) window.sessionStorage.setItem(USER_KEY, user);
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return window.localStorage.getItem(key);
+  }
+}
+function tabSet(key: string, value: string) {
+  try { window.sessionStorage.setItem(key, value); } catch { /* ignore */ }
+  window.localStorage.setItem(key, value);
+}
+
+export function getToken() {
+  return tabGet(TOKEN_KEY);
 }
 
 export function setToken(token: string) {
-  window.localStorage.setItem(TOKEN_KEY, token);
+  tabSet(TOKEN_KEY, token);
 }
 
 export function clearToken() {
-  window.localStorage.removeItem(TOKEN_KEY);
-  window.localStorage.removeItem(USER_KEY);
+  let mine: string | null = null;
+  try {
+    mine = window.sessionStorage.getItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(TOKEN_KEY);
+    window.sessionStorage.removeItem(USER_KEY);
+  } catch { /* ignore */ }
+  // only clear the shared copy when it is this tab's login (do not sign out the other tab's person)
+  if (!mine || window.localStorage.getItem(TOKEN_KEY) === mine) {
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(USER_KEY);
+  }
 }
 
 export function getStoredUser(): Record<string, unknown> | null {
-  if (typeof window === "undefined") return null;
-  const raw = window.localStorage.getItem(USER_KEY);
+  const raw = tabGet(USER_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw);
@@ -309,7 +341,10 @@ export function getStoredUser(): Record<string, unknown> | null {
 }
 
 export function setStoredUser(user: Record<string, unknown>) {
-  window.localStorage.setItem(USER_KEY, JSON.stringify(user));
+  const raw = JSON.stringify(user);
+  try { window.sessionStorage.setItem(USER_KEY, raw); } catch { /* ignore */ }
+  // keep the shared copy in step only when it belongs to the same login as this tab
+  try { if (window.localStorage.getItem(TOKEN_KEY) === window.sessionStorage.getItem(TOKEN_KEY)) window.localStorage.setItem(USER_KEY, raw); } catch { window.localStorage.setItem(USER_KEY, raw); }
 }
 
 // Saved credentials — item 12/11 of the client's requirement list: when HR

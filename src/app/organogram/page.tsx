@@ -291,19 +291,40 @@ export default function OrganogramPage() {
     catch (err) { setError(err instanceof Error ? err.message : "Unable to remove"); }
     finally { setBusy(false); }
   }
+  // Export in greytHR "Org Chart Report" format: title row, then Employee No | Employee Name | Manager No |
+  // Manager Name | Effective Date. Level by level from the top (top person: "NA" / "Top Level Manager"),
+  // each manager's team sorted by code; people with no manager and no team at the end with blank manager.
   async function exportExcel() {
     const XLSX = await import("xlsx");
-    const level = (code: string) => pathTo(code).length + 1;
-    const total = (code: string): number => (reportsOf.get(code) || []).reduce((n, k) => n + 1 + total(s(k.employeeCode).toUpperCase()), 0);
-    const rows = emps.map((e) => {
-      const code = s(e.employeeCode).toUpperCase(); const m = byCode.get(s(e.reportingManager).toUpperCase());
-      return { "Employee Code": e.employeeCode, Name: e.name, Designation: e.designation, Division: tc(s(e.division)), HQ: e.territory, State: e.state ?? "", "Manager Code": m?.employeeCode ?? "", "Manager Name": m?.name ?? "", Level: level(code), "Direct Reports": reportsOf.get(code)?.length ?? 0, "Total Team": total(code) };
-    }).sort((a, b) => a.Level - b.Level || String(a.Name).localeCompare(String(b.Name)));
-    const vrows = vacs.map((v) => ({ Post: "VACANT", Designation: v.designation, Division: v.division, HQ: v.hq, "Manager Code": v.managerCode ?? "", "Manager Name": byCode.get(s(v.managerCode).toUpperCase())?.name ?? "" }));
+    const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const fmt = (v: unknown) => { const d = s(v).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return ""; return `${d.slice(8, 10)} ${MON[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`; };
+    const byCodeSort = (a: Employee, b: Employee) => s(a.employeeCode).localeCompare(s(b.employeeCode), undefined, { numeric: true });
+    const rows: (string)[][] = [["Organization Chart", "", "", "", ""], ["Employee No", "Employee Name", "Manager No", "Manager Name", "Effective Date"]];
+    const done = new Set<string>();
+    let level = roots.map((r) => r.e).sort(byCodeSort);
+    for (const e of level) { rows.push([s(e.employeeCode), s(e.name), "NA", "Top Level Manager", fmt((e as Record<string, unknown>).reportingManagerSince)]); done.add(s(e.employeeCode).toUpperCase()); }
+    let guard = 0;
+    while (level.length && guard < 60) {
+      const next: Employee[] = [];
+      for (const m of level) {
+        const kids = (reportsOf.get(s(m.employeeCode).toUpperCase()) || []).filter((k) => !done.has(s(k.employeeCode).toUpperCase())).slice().sort(byCodeSort);
+        for (const k of kids) {
+          rows.push([s(k.employeeCode), s(k.name), s(m.employeeCode), s(m.name), fmt((k as Record<string, unknown>).reportingManagerSince)]);
+          done.add(s(k.employeeCode).toUpperCase()); next.push(k);
+        }
+      }
+      level = next; guard++;
+    }
+    for (const e of emps.filter((x) => !done.has(s(x.employeeCode).toUpperCase())).sort(byCodeSort)) rows.push([s(e.employeeCode), s(e.name), "", "", ""]);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 4 } }];
+    ws["!cols"] = [{ wch: 13 }, { wch: 34 }, { wch: 13 }, { wch: 34 }, { wch: 15 }];
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Organogram");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vrows.length ? vrows : [{ Post: "No vacant posts" }]), "Vacant posts");
-    XLSX.writeFile(wb, `Organogram_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "Sheet0");
+    const vrows = vacs.map((v) => ({ Post: "VACANT", Designation: v.designation, Division: v.division, HQ: v.hq, "Manager No": v.managerCode ?? "", "Manager Name": byCode.get(s(v.managerCode).toUpperCase())?.name ?? "" }));
+    if (vrows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vrows), "Vacant posts");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "_");
+    XLSX.writeFile(wb, `Org_Chart_Report_-_${stamp}.xlsx`);
   }
 
   // ---------- cards ----------

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 
-type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-reporting" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
@@ -37,7 +37,17 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
       "Manager Code = the employee code of the manager. NONE = top of the chart (no manager). Empty = leave the manager as it is.",
       "Rows with Employee Code = VACANT are open posts (Designation, Division, HQ, Manager Code). They replace all saved VACANT posts.",
       "A row that would make a loop (A reports to B and B reports to A) is rejected.",
-      "The Manager app uses the same reporting lines (teams, DCR and leave approvals)."
+      "The Manager app uses the same reporting lines (teams, DCR and leave approvals).",
+      "Optional 'Effective Date' column (dd/mm/yyyy) = date the manager took effect (Organogram export)."
+    ]
+  },
+  {
+    key: "hr-leave-entitlement", tab: "Leave Entitlement", title: "Leave Entitlement - yearly CL / PL / SL / LOP per employee", sheet: "Leave_Entitlement",
+    notes: [
+      "One row per employee and year: Employee Code, Year, CL, PL, SL, LOP (days the employee is eligible for).",
+      "Employee Name is only for checking. An empty CL / PL / SL / LOP cell leaves that number as it is.",
+      "Uploading again replaces the numbers. Balance = eligibility minus APPROVED leave of that year (calculated automatically).",
+      "The same numbers show in HR > Leave Entitlement, and as the balance in the Field / Manager apps."
     ]
   },
   {

@@ -422,6 +422,12 @@ export type ExitSummary = {
     lastMonth: { month: string; pfEmployee: number; pfEmployer: number; esiEmployee: number; esiEmployer: number } | null; ctcPfAnnual: number | null;
   };
 };
+// Dec 2026 -- Leave Entitlement rebuild
+export type LeaveQ = { cl: number; pl: number; sl: number; lop: number };
+export type LeaveEntRow = {
+  employeeCode: string; name: string; territory: string; designation: string; role: string; joinDate: string | null; reportingManager: string | null;
+  eligibility: LeaveQ; eligibilitySet: boolean; taken: LeaveQ; balance: LeaveQ; updatedAt?: string | null;
+};
 export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string };
 
 export type HrUploadResult = {
@@ -492,6 +498,11 @@ export const apiClient = {
   setOfficeStaff: (employeeCode: string, enabled: boolean, sendMail = false) =>
     request<{ employeeCode: string; officeStaff: boolean; username: string; password: string; app: string; appUrl: string | null; mail: { ok: boolean; error?: string; to?: string } | null }>(
       `/company/employees/${encodeURIComponent(employeeCode)}/office-staff`, { method: "POST", body: JSON.stringify({ enabled, sendMail }) }),
+  leaveEntitlement: (year: number, root?: string) => request<{ year: number; rows: LeaveEntRow[] }>(`/company/leave-entitlement?year=${year}${root ? `&root=${encodeURIComponent(root)}` : ""}`),
+  saveLeaveEntitlement: (year: number, rows: ({ employeeCode: string } & Partial<LeaveQ>)[]) =>
+    request<{ saved: number; errors: { employeeCode: string; reason: string }[] }>("/company/leave-entitlement", { method: "PUT", body: JSON.stringify({ year, rows }) }),
+  leaveStatus: (year: number, fromMonth: number, toMonth: number, root?: string) =>
+    request<{ year: number; fromMonth: number; toMonth: number; rows: LeaveEntRow[] }>(`/company/leave-status?year=${year}&fromMonth=${fromMonth}&toMonth=${toMonth}${root ? `&root=${encodeURIComponent(root)}` : ""}`),
   resignEmployee: (employeeCode: string, leftDate: string) =>
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}/resign`, { method: "POST", body: JSON.stringify({ leftDate }) }),
   resetEmployeeLogin: (employeeCode: string) =>

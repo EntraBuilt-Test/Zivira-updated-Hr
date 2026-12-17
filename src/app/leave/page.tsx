@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
 import { apiClient, type LeaveApplication } from "@/lib/api-client";
 
 function initials(name: string) {
@@ -39,25 +38,7 @@ export default function LeaveManagementPage() {
     }).catch(() => { });
   }, []);
 
-  const handleApprove = async (id: string, name: string) => {
-    try {
-      await apiClient.approveLeave(id);
-      toast.success(`Leave request for ${name} approved!`);
-      load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to approve leave");
-    }
-  };
-
-  const handleReject = async (id: string, name: string) => {
-    try {
-      await apiClient.rejectLeave(id);
-      toast.error(`Leave request for ${name} rejected.`);
-      load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to reject leave");
-    }
-  };
+  // Dec 2026 -- HR does not approve / decline leave: the reporting manager does (Manager app or HR portal Employee Login).
 
   return (
     <div className="flex flex-col w-full gap-space-lg font-body-md text-on-surface">
@@ -166,7 +147,7 @@ export default function LeaveManagementPage() {
                   : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
             >
-              <span>Pending Approvals</span>
+              <span>Pending with Manager</span>
               {requests.length > 0 && (
                 <span className={`px-1.5 py-0.5 rounded-full font-bold text-[11px] ${activeTab === "Pending Approvals" ? "bg-white/20 text-white" : "bg-surface-container-high text-on-surface-variant"
                   }`}>
@@ -199,7 +180,7 @@ export default function LeaveManagementPage() {
         <div className="flex flex-col gap-gutter mb-gutter-lg">
           <div className="flex items-center justify-between px-space-xs">
             <div className="flex items-center gap-space-xs">
-              <h2 className="font-headline-md text-headline-md text-on-surface">Action Required: Pending Approvals</h2>
+              <h2 className="font-headline-md text-headline-md text-on-surface">Pending with Reporting Managers</h2>
               <span className="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-md text-label-md">{requests.length} Queue Items</span>
             </div>
             <div className="flex items-center gap-space-md text-on-surface-variant font-body-sm text-body-sm">
@@ -281,22 +262,10 @@ export default function LeaveManagementPage() {
                         <span>Waiting for <strong>{req.approverName} ({req.approverCode})</strong> · {req.approverWhere}</span>
                       </div>
                     ) : (
-                    <div className="flex items-center gap-space-sm self-end sm:self-auto">
-                      <span className="text-xs text-on-surface-variant mr-1">No reporting manager - HR decides</span>
-                      <button
-                        onClick={() => handleReject(req.id, req.employeeName ?? req.employeeCode)}
-                        className="px-3 py-1.5 rounded-lg bg-error-container text-on-error-container hover:bg-error hover:text-on-error transition-colors font-label-md text-label-md font-semibold"
-                      >
-                        Reject
-                      </button>
-                      <button
-                        onClick={() => handleApprove(req.id, req.employeeName ?? req.employeeCode)}
-                        className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-secondary text-on-secondary hover:bg-secondary/90 transition-all font-label-lg text-label-lg shadow-sm"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">done</span>
-                        <span>Approve Leave</span>
-                      </button>
-                    </div>
+                      <div className="flex items-center gap-2 self-end sm:self-auto px-3 py-1.5 rounded-lg text-sm" style={{ background: "#fef3c7", color: "#92400e" }}>
+                        <span className="material-symbols-outlined text-[18px]">info</span>
+                        <span>{req.employeeActive === false ? "Employee has left the company - no action needed" : "No active reporting manager - set one in the Organogram so they can approve"}</span>
+                      </div>
                     )}
                   </div>
                 </div>

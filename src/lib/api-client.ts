@@ -182,6 +182,8 @@ export type LeaveApplication = {
   approverCode?: string | null;
   approverName?: string | null;
   approverWhere?: string | null;
+  employeeActive?: boolean;
+  approvedByName?: string | null;
 };
 
 export type Loan = {

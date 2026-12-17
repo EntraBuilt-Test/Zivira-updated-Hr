@@ -67,7 +67,6 @@ function buildTree(emps: Employee[]): TreeItem[] {
 function TeamPicker({ tree, value, onChange }: { tree: TreeItem[]; value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [onlyManagers, setOnlyManagers] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -75,7 +74,7 @@ function TeamPicker({ tree, value, onChange }: { tree: TreeItem[]; value: string
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  const list = tree.filter((t) => (!onlyManagers || t.team > 0) && (!q || lc(`${t.e.name} ${t.e.employeeCode} ${t.e.territory} ${t.e.designation}`).includes(lc(q))));
+  const list = tree.filter((t) => t.team > 0 && (!q || lc(`${t.e.name} ${t.e.employeeCode} ${t.e.territory} ${t.e.designation}`).includes(lc(q))));
   const cur = tree.find((t) => s(t.e.employeeCode) === value);
   return (
     <div ref={ref} className="relative w-full">
@@ -94,9 +93,8 @@ function TeamPicker({ tree, value, onChange }: { tree: TreeItem[]; value: string
           <div className="p-2 border-b border-gray-100 flex items-center gap-2">
             <div className="relative flex-1">
               <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, code, HQ…" className="w-full h-9 pl-9 pr-3 rounded-md bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search head name, code, HQ…" className="w-full h-9 pl-9 pr-3 rounded-md bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" />
             </div>
-            <label className="flex items-center gap-1.5 text-xs text-on-surface-variant whitespace-nowrap"><input type="checkbox" checked={onlyManagers} onChange={(e) => setOnlyManagers(e.target.checked)} />Only managers</label>
           </div>
           <div className="overflow-y-auto" style={{ maxHeight: 360, padding: "4px 0" }}>
             <button type="button" onClick={() => { onChange(""); setOpen(false); setQ(""); }} className="block w-full text-left px-4 py-2 text-[13px] font-semibold hover:bg-gray-100" style={!value ? { borderLeft: "3px solid #f97316", background: "rgba(249,115,22,0.1)", color: "#ea580c" } : { borderLeft: "3px solid transparent" }}>All employees</button>
@@ -114,7 +112,7 @@ function TeamPicker({ tree, value, onChange }: { tree: TreeItem[]; value: string
                 </button>
               );
             })}
-            {list.length === 0 && <div className="px-4 py-3 text-sm text-gray-400">Nothing found</div>}
+            {list.length === 0 && <div className="px-4 py-3 text-sm text-gray-400">No head found</div>}
           </div>
         </div>
       )}
@@ -290,7 +288,7 @@ export default function LeaveEntitlementPage() {
       {/* Filters */}
       <section className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col xl:flex-row xl:items-end gap-space-md le-noprint">
         <label className="flex-1 min-w-[280px] flex flex-col gap-1">
-          <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Fieldforce / Team</span>
+          <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Head (team)</span>
           <TeamPicker tree={tree} value={root} onChange={setRoot} />
         </label>
         {tab === "View" && (

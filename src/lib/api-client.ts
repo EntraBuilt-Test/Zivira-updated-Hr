@@ -708,6 +708,7 @@ export const apiClient = {
   essPunchAttendance: (action: "IN" | "OUT") =>
     request<Attendance>("/ess/attendance/punch", { method: "POST", body: JSON.stringify({ action }) }),
   essLeave: () => request<LeaveApplication[]>("/ess/leave"),
+  essLeaveBalance: (year?: number) => request<{ year: number; eligibility: LeaveQ; eligibilitySet: boolean; taken: LeaveQ; pending: LeaveQ; balance: LeaveQ }>(`/ess/leave/balance${year ? `?year=${year}` : ""}`),
   essLeaveTypes: () => request<{ id: string; leaveTypeDesc: string }[]>("/ess/leave/types"),
   essApplyLeave: (input: { leaveType: string; fromDate: string; toDate: string; reason?: string; compOffId?: string }) =>
     request<LeaveApplication>("/ess/leave", { method: "POST", body: JSON.stringify(input) }),

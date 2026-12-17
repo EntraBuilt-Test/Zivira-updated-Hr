@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { PayrollNav } from "@/components/PayrollNav";
 import { apiClient, type PayrollRun } from "@/lib/api-client";
 import { CustomDatePicker } from "@/components/CustomDatePicker";
 
@@ -106,6 +107,7 @@ export default function RunPayrollPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      <PayrollNav />
       <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-800 pb-6">
         <div>
           <h1 className="text-3xl font-bold text-gray-800 dark:text-gray-200">Run Payroll</h1>

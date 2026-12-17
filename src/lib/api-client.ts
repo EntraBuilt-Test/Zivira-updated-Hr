@@ -83,6 +83,22 @@ export type PayrollRun = {
   approvedAt?: string | null;
 };
 
+// Dec 2026 -- greytHR-style Payroll Overview (GET /company/payroll/overview)
+export type PayrollMonthSettings = { inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[] };
+export type PayrollPerson = { employeeCode: string; name: string; designation: string; territory: string; reason?: string; netPay?: number };
+export type PayrollOverview = {
+  month: string; daysInMonth: number;
+  strip: { month: string; rows: number; locked: boolean }[];
+  settings: PayrollMonthSettings;
+  status: "NOT_PROCESSED" | "IN_PROGRESS" | "APPROVED" | "LOCKED";
+  rows: number; approved: number;
+  payout: { netPay: number; grossPay: number; deductions: number; workDays: number };
+  employees: { total: number; previous: number; activeEmployees: number; additions: PayrollPerson[]; separations: PayrollPerson[]; exclusions: PayrollPerson[]; settlements: PayrollPerson[] };
+  negativeSalary: PayrollPerson[]; holdPayout: PayrollPerson[];
+  payoutPending: { bank: number; cash: number };
+  locationsWithoutPtState: string[];
+};
+
 export type ProfessionalTaxSlab = { minGross: number; maxGross: number | null; amount: number };
 
 // Phase 2 "Advanced Statutory Calculations" + the old mock UI's "Payroll
@@ -575,8 +591,16 @@ export const apiClient = {
   createSalaryStructure: (input: Omit<SalaryStructure, "id" | "status"> & { status?: "ACTIVE" | "INACTIVE" }) =>
     request<SalaryStructure>("/company/salary-structures", { method: "POST", body: JSON.stringify(input) }),
 
-  generatePayrollRun: (month: string) =>
-    request<PayrollRun[]>("/company/payroll/runs", { method: "POST", body: JSON.stringify({ month }) }),
+  generatePayrollRun: (month: string, employeeCode?: string) =>
+    request<PayrollRun[]>("/company/payroll/runs", { method: "POST", body: JSON.stringify({ month, employeeCode }) }),
+  // Dec 2026 -- greytHR-style Payroll Overview
+  payrollOverview: (month: string) => request<PayrollOverview>(`/company/payroll/overview?month=${month}`),
+  setPayrollMonth: (month: string, input: Partial<Pick<PayrollMonthSettings, "inputsLocked" | "employeeViewHeld" | "payrollLocked">>) =>
+    request<PayrollMonthSettings>(`/company/payroll/month/${month}`, { method: "PUT", body: JSON.stringify(input) }),
+  stopSalary: (month: string, employeeCode: string, reason?: string) =>
+    request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary`, { method: "POST", body: JSON.stringify({ employeeCode, reason }) }),
+  removeStopSalary: (month: string, employeeCode: string) =>
+    request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary/${encodeURIComponent(employeeCode)}`, { method: "DELETE" }),
   payrollRuns: (month?: string) =>
     request<PayrollRun[]>(`/company/payroll/runs${month ? `?month=${month}` : ""}`),
   updatePayrollRun: (id: string, input: { incentive?: number; incentiveNote?: string; estimatedTax?: number }) =>

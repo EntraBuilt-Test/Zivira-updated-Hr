@@ -1,0 +1,297 @@
+"use client";
+
+// Dec 2026 -- Payroll Overview, built like greytHR's Payroll > Overview:
+// month strip (financial year Apr-Mar, locked months show a lock), month header with Process Payroll,
+// Payout Details / Employee Details / month switches (Payroll Inputs lock, Employee View release, Payroll lock)
+// and the cards Negative Salary, Stop Salary Processing, Settled Employees, Hold Salary Payout,
+// Payout Pending and Locations Without PT State.
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { apiClient, type Employee, type PayrollOverview, type PayrollPerson } from "@/lib/api-client";
+import { PayrollNav } from "@/components/PayrollNav";
+
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const shift = (m: string, by: number) => { const [y, mm] = m.split("-").map(Number); const d = new Date(y, mm - 1 + by, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const two = (n: number) => String(n).padStart(2, "0");
+
+function Donut({ net, ded }: { net: number; ded: number }) {
+  const total = Math.max(1, net + Math.max(0, ded));
+  const r = 70, c = 2 * Math.PI * r;
+  const netLen = (Math.max(0, net) / total) * c;
+  return (
+    <svg viewBox="0 0 200 200" className="w-44 h-44">
+      <circle cx="100" cy="100" r={r} fill="none" stroke="#e5e7eb" strokeWidth="34" />
+      {net + ded > 0 && <>
+        <circle cx="100" cy="100" r={r} fill="none" stroke="#fdba74" strokeWidth="34" strokeDasharray={`${netLen} ${c}`} transform="rotate(-90 100 100)" />
+        <circle cx="100" cy="100" r={r} fill="none" stroke="#a5b4fc" strokeWidth="34" strokeDasharray={`${c - netLen} ${c}`} strokeDashoffset={-netLen} transform="rotate(-90 100 100)" />
+      </>}
+    </svg>
+  );
+}
+
+function Toggle({ left, right, on, onChange, busy }: { left: string; right: string; on: boolean; onChange: (v: boolean) => void; busy?: boolean }) {
+  // "on" = the right-hand choice is active (Lock / Hold)
+  const base = "px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-60";
+  return (
+    <div className="inline-flex rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
+      <button type="button" disabled={busy} onClick={() => on && onChange(false)} className={base} style={!on ? { background: "#ea580c", color: "#fff" } : { background: "#fff", color: "#6b7280" }}>{left}</button>
+      <button type="button" disabled={busy} onClick={() => !on && onChange(true)} className={base} style={on ? { background: "#ea580c", color: "#fff" } : { background: "#fff", color: "#6b7280" }}>{right}</button>
+    </div>
+  );
+}
+
+function PeopleCard({ title, people, empty = "No Records", extra, id, onRemove }: { title: string; people: PayrollPerson[]; empty?: string; extra?: React.ReactNode; id?: string; onRemove?: (p: PayrollPerson) => void }) {
+  const [all, setAll] = useState(false);
+  const list = all ? people : people.slice(0, 2);
+  return (
+    <section id={id} className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col min-h-[230px]">
+      <div className="flex items-center justify-between">
+        <h3 className="font-headline-sm text-headline-sm font-semibold text-on-surface">{title}{people.length ? ` (${people.length})` : ""}</h3>
+        {extra}
+      </div>
+      {people.length === 0 ? <div className="flex-1 flex items-center justify-center text-on-surface-variant">{empty}</div> : (
+        <div className="mt-3 flex flex-col gap-2">
+          {list.map((p) => (
+            <div key={p.employeeCode} className="flex items-center gap-3 py-1.5">
+              <span className="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-[20px] text-on-surface-variant">person</span></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-on-surface truncate">{p.name} ({p.employeeCode})</div>
+                <div className="text-[12px] text-on-surface-variant truncate">{[p.designation, p.territory, p.reason].filter(Boolean).join(" · ")}{typeof p.netPay === "number" ? ` · Net ${inr(p.netPay)}` : ""}</div>
+              </div>
+              {onRemove && <button type="button" title="Remove" onClick={() => onRemove(p)} className="text-on-surface-variant hover:text-red-600"><span className="material-symbols-outlined text-[18px]">close</span></button>}
+            </div>
+          ))}
+          {people.length > 2 && <button type="button" onClick={() => setAll((v) => !v)} className="text-sm font-semibold self-center mt-1" style={{ color: "#ea580c" }}>{all ? "Show less" : `+${people.length - 2} more`}</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function PayrollOverviewPage() {
+  const [month, setMonth] = useState(thisMonth());
+  const [data, setData] = useState<PayrollOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [help, setHelp] = useState(true);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [emps, setEmps] = useState<Employee[]>([]);
+  const [stopQ, setStopQ] = useState("");
+  const [stopCode, setStopCode] = useState("");
+  const [stopReason, setStopReason] = useState("");
+
+  const load = useCallback(async (m: string) => {
+    setLoading(true);
+    try { setData((await apiClient.payrollOverview(m)).data); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed to load payroll overview"); setData(null); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(month); }, [month, load]);
+  useEffect(() => { if (stopOpen && !emps.length) apiClient.employees().then((r) => setEmps(r.data.filter((e) => e.status === "ACTIVE" && !e.codePending))).catch(() => {}); }, [stopOpen, emps.length]);
+
+  const [y, mm] = month.split("-").map(Number);
+  const lastDay = new Date(y, mm, 0).getDate();
+
+  async function processPayroll() {
+    if (!confirm(`Process payroll for ${FULL[mm - 1]} ${y}?\n\nNew rows are made for employees without one; draft rows get their LWP updated. Approved / locked rows are not changed.`)) return;
+    setBusy("process");
+    try {
+      const r = await apiClient.generatePayrollRun(month);
+      const refreshed = Array.isArray((r as { refreshed?: unknown }).refreshed) ? ((r as { refreshed?: unknown[] }).refreshed ?? []).length : 0;
+      toast.success(`Processed: ${r.data.length} new row(s)${refreshed ? `, LWP updated for ${refreshed}` : ""}.`);
+      await load(month);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to process payroll"); }
+    finally { setBusy(null); }
+  }
+
+  async function setSwitch(key: "inputsLocked" | "employeeViewHeld" | "payrollLocked", v: boolean) {
+    if (key === "payrollLocked" && v && !confirm(`Lock payroll for ${FULL[mm - 1]} ${y}?\n\nAll ${data?.rows ?? 0} row(s) will be approved and locked (final). You can unlock later.`)) return;
+    if (key === "payrollLocked" && !v && !confirm(`Unlock payroll for ${FULL[mm - 1]} ${y}? Rows go back to HR Approved.`)) return;
+    setBusy(key);
+    try { await apiClient.setPayrollMonth(month, { [key]: v }); await load(month); toast.success("Updated."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+    finally { setBusy(null); }
+  }
+
+  async function addStop() {
+    if (!stopCode) return;
+    setBusy("stop");
+    try { await apiClient.stopSalary(month, stopCode, stopReason || undefined); toast.success("Salary processing stopped for this month."); setStopOpen(false); setStopCode(""); setStopReason(""); setStopQ(""); await load(month); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+    finally { setBusy(null); }
+  }
+  async function removeStop(p: PayrollPerson) {
+    if (!confirm(`Remove ${p.name} from Stop Salary Processing for ${FULL[mm - 1]} ${y}? Process Payroll again to make their row.`)) return;
+    try { await apiClient.removeStopSalary(month, p.employeeCode); await load(month); toast.success("Removed."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+  }
+
+  const stopList = useMemo(() => emps.filter((e) => !stopQ || `${e.name} ${e.employeeCode} ${e.territory}`.toLowerCase().includes(stopQ.toLowerCase())).slice(0, 40), [emps, stopQ]);
+  const diff = data ? data.employees.total - data.employees.previous : 0;
+  const s = data?.settings;
+  const locked = Boolean(s?.payrollLocked || data?.status === "LOCKED");
+
+  return (
+    <div className="flex flex-col w-full font-body-md text-on-surface gap-space-md">
+      <PayrollNav />
+
+      {/* breadcrumb + month */}
+      <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-space-sm">
+        <div className="text-[15px]"><Link href="/dashboard" className="text-on-surface-variant hover:underline">Home</Link><span className="text-on-surface-variant"> › </span><span className="font-semibold">Payroll</span></div>
+        <label className="flex items-center gap-2 h-11 px-3 rounded-lg bg-surface-container-lowest shadow-sm">
+          <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_month</span>
+          <span className="text-sm text-on-surface-variant">Payroll Month:</span>
+          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="bg-transparent text-sm font-semibold focus:outline-none" />
+        </label>
+      </section>
+
+      {help && (
+        <section className="rounded-xl p-space-md text-sm flex justify-between gap-4" style={{ background: "#f0f9ff", border: "1px solid #bae6fd" }}>
+          <p className="text-on-surface">The <strong>Overview</strong> page gives a summary of the chosen month&apos;s payroll: net payout, employees, and the month&apos;s switches (lock Payroll Inputs, release payslips to employees, lock the Payroll). Everything you do here applies to the chosen payroll month only.</p>
+          <button type="button" onClick={() => setHelp(false)} className="font-semibold whitespace-nowrap" style={{ color: "#0369a1" }}>Hide Help</button>
+        </section>
+      )}
+
+      {/* month strip */}
+      <section className="bg-surface-container-lowest rounded-xl shadow-sm p-3 flex items-center gap-2">
+        <button type="button" onClick={() => setMonth(shift(month, -12))} className="w-10 h-12 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center shrink-0" title="Previous year"><span className="material-symbols-outlined">chevron_left</span></button>
+        <div className="grid grid-cols-6 lg:grid-cols-12 gap-1 flex-1">
+          {(data?.strip ?? []).map((t) => {
+            const [ty, tm] = t.month.split("-").map(Number);
+            const sel = t.month === month;
+            const future = t.month > thisMonth();
+            return (
+              <button key={t.month} type="button" onClick={() => setMonth(t.month)}
+                className={`rounded-lg py-2 text-center transition-colors ${sel ? "" : "hover:bg-surface-container-low"}`}
+                style={sel ? { background: "#ea580c", color: "#fff" } : { color: future ? "#9ca3af" : undefined }}>
+                <div className="flex items-center justify-center gap-1 font-semibold">{t.locked && <span className="material-symbols-outlined text-[15px]" style={{ color: sel ? "#fff" : "#94a3b8" }}>lock</span>}{MON[tm - 1]}</div>
+                <div className="text-[12px]" style={{ opacity: 0.8 }}>{ty}</div>
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => setMonth(shift(month, 12))} className="w-10 h-12 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center shrink-0" title="Next year"><span className="material-symbols-outlined">chevron_right</span></button>
+      </section>
+
+      {data && data.locationsWithoutPtState.length > 0 && (
+        <section className="rounded-xl px-space-md py-3 flex items-center gap-3 text-sm" style={{ background: "#fff7ed", border: "1px solid #fdba74" }}>
+          <span className="material-symbols-outlined" style={{ color: "#f59e0b" }}>info</span>
+          <span>{data.locationsWithoutPtState.length} HQ(s) have employees without a State - Professional Tax needs the state. See &quot;Locations Without PT State&quot; below.</span>
+        </section>
+      )}
+
+      {/* month header */}
+      <section className="rounded-xl p-space-md flex flex-col md:flex-row md:items-center md:justify-between gap-3" style={{ background: "#fff7ed" }}>
+        <div>
+          <div className="font-headline-sm text-headline-sm font-bold text-on-surface">{FULL[mm - 1]} {y}</div>
+          <div className="text-sm italic text-on-surface-variant">Cutoff from 01 {MON[mm - 1]} {y} to {lastDay} {MON[mm - 1]} {y}</div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-semibold px-3 py-1 rounded-full" style={locked ? { background: "#dcfce7", color: "#166534" } : data?.rows ? { background: "#ffedd5", color: "#9a3412" } : { background: "#f1f5f9", color: "#475569" }}>
+            {locked ? "Locked" : data?.status === "APPROVED" ? "Approved" : data?.rows ? `In Progress · ${data.approved}/${data.rows} approved` : "Not processed"}
+          </span>
+          <button type="button" onClick={() => void processPayroll()} disabled={busy === "process" || locked || s?.inputsLocked} title={locked ? "Payroll is locked" : s?.inputsLocked ? "Payroll inputs are locked" : ""}
+            className="flex items-center gap-2 h-11 px-5 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg shadow-sm disabled:opacity-50">
+            <span className="material-symbols-outlined text-[20px]">play_arrow</span>{busy === "process" ? "Processing…" : "Process Payroll"}
+          </button>
+        </div>
+      </section>
+
+      {loading && !data ? <div className="p-10 text-center text-on-surface-variant">Loading…</div> : data && (
+        <>
+          {/* details row */}
+          <section className="bg-surface-container-lowest rounded-xl shadow-sm grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-surface-container-high">
+            <div className="p-space-md">
+              <h3 className="font-headline-sm text-headline-sm font-bold">Payout Details</h3>
+              <div className="mt-3 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: "#fdba74" }} /><span className="text-xl font-bold">{inr(data.payout.netPay)}</span></div>
+              <div className="text-sm text-on-surface-variant ml-4">Net Pay</div>
+              <div className="flex justify-center my-2"><Donut net={data.payout.netPay} ded={data.payout.deductions} /></div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="border-l-4 pl-3" style={{ borderColor: "#a5b4fc" }}><div className="font-semibold">{inr(data.payout.grossPay)}</div><div className="text-sm text-on-surface-variant">Gross Pay</div></div>
+                <div className="border-l-4 pl-3" style={{ borderColor: "#a5b4fc" }}><div className="font-semibold">{inr(data.payout.deductions)}</div><div className="text-sm text-on-surface-variant">Deductions</div></div>
+                <div className="border-l-4 pl-3" style={{ borderColor: "#5eead4" }}><div className="font-semibold">{data.payout.workDays}</div><div className="text-sm text-on-surface-variant">Work Days</div></div>
+              </div>
+            </div>
+
+            <div className="p-space-md">
+              <h3 className="font-headline-sm text-headline-sm font-bold">Employee Details</h3>
+              <div className="mt-3 rounded-xl p-4" style={{ background: "#f0fdf4" }}>
+                <div className="text-2xl font-bold">{data.employees.total}</div>
+                <div className="text-sm text-on-surface-variant">{data.rows ? "Employees in payroll" : "Active employees"}</div>
+                {data.employees.previous > 0 && <div className="text-sm mt-1"><span style={{ color: diff >= 0 ? "#16a34a" : "#dc2626" }}>{diff >= 0 ? "+" : ""}{diff}</span> <span className="text-on-surface-variant">vs previous month</span></div>}
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-5 mt-5">
+                {[
+                  ["Addition", data.employees.additions.length, "#a5b4fc"],
+                  ["Settlements", data.employees.settlements.length, "#fdba74"],
+                  ["Exclusion", data.employees.exclusions.length, "#5eead4"],
+                  ["Separation", data.employees.separations.length, "#f0abfc"],
+                ].map(([l, v, c]) => (
+                  <div key={String(l)} className="border-l-4 pl-3" style={{ borderColor: String(c) }}><div className="font-semibold">{two(Number(v))}</div><div className="text-sm text-on-surface-variant">{l}</div></div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-space-md flex flex-col justify-center gap-5">
+              <div className="flex items-center justify-between gap-3"><span>Payroll Inputs</span><Toggle left="Unlock" right="Lock" on={Boolean(s?.inputsLocked)} busy={busy === "inputsLocked"} onChange={(v) => void setSwitch("inputsLocked", v)} /></div>
+              <div className="flex items-center justify-between gap-3"><span>Employee View (Payslips)</span><Toggle left="Release" right="Hold" on={Boolean(s?.employeeViewHeld)} busy={busy === "employeeViewHeld"} onChange={(v) => void setSwitch("employeeViewHeld", v)} /></div>
+              <div className="flex items-center justify-between gap-3"><span>Payroll</span><Toggle left="Unlock" right="Lock" on={locked} busy={busy === "payrollLocked"} onChange={(v) => void setSwitch("payrollLocked", v)} /></div>
+              <p className="text-[12px] text-on-surface-variant">Lock Payroll Inputs to stop changes while you check. Hold Employee View to keep payslips hidden from employees. Lock Payroll when final.</p>
+            </div>
+          </section>
+
+          {/* cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-md">
+            <PeopleCard title="Negative Salary" people={data.negativeSalary} />
+            <PeopleCard id="stop-salary" title="Stop Salary Processing" people={data.employees.exclusions} onRemove={locked ? undefined : (p) => void removeStop(p)}
+              extra={!locked && <button type="button" onClick={() => setStopOpen(true)} className="flex items-center gap-1 text-sm font-semibold" style={{ color: "#ea580c" }}><span className="material-symbols-outlined text-[18px]">add</span>Add</button>} />
+            <PeopleCard title="Settled Employees" people={data.employees.settlements} />
+            <PeopleCard title="Hold Salary Payout" people={data.holdPayout} extra={<Link href="/payroll/hold-queue" className="text-sm font-semibold" style={{ color: "#ea580c" }}>Open</Link>} />
+            <section className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md min-h-[230px]">
+              <h3 className="font-headline-sm text-headline-sm font-semibold">Payout Pending</h3>
+              {data.payoutPending.bank + data.payoutPending.cash === 0 ? <div className="h-[160px] flex items-center justify-center text-on-surface-variant">No Records</div> : (
+                <div className="mt-4 flex flex-col gap-4">
+                  <div><div className="text-xl font-bold" style={{ color: "#ea580c" }}>{data.payoutPending.bank}</div><div className="text-sm text-on-surface-variant">Bank Transfer (Net Pay)</div></div>
+                  <div><div className="text-xl font-bold" style={{ color: "#ea580c" }}>{data.payoutPending.cash}</div><div className="text-sm text-on-surface-variant">Cash (no bank account in onboarding)</div></div>
+                </div>
+              )}
+            </section>
+            <section className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md min-h-[230px]">
+              <h3 className="font-headline-sm text-headline-sm font-semibold">Locations Without PT State{data.locationsWithoutPtState.length ? ` (${data.locationsWithoutPtState.length})` : ""}</h3>
+              {data.locationsWithoutPtState.length === 0 ? <div className="h-[160px] flex items-center justify-center text-on-surface-variant">No Records</div> : (
+                <div className="mt-3 flex flex-wrap gap-2">{data.locationsWithoutPtState.map((l) => <span key={l} className="px-2.5 py-1 rounded-full text-sm bg-surface-container">{l}</span>)}</div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      {stopOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setStopOpen(false)}>
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-lg p-6 flex flex-col gap-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold">Stop Salary Processing · {FULL[mm - 1]} {y}</h3>
+            <p className="text-sm text-on-surface-variant">The employee is left out of this month&apos;s payroll. A draft row already made for them is removed.</p>
+            <input value={stopQ} onChange={(e) => setStopQ(e.target.value)} placeholder="Search name, code, HQ…" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" />
+            <div className="max-h-60 overflow-y-auto border border-gray-100 rounded-lg">
+              {stopList.map((e) => (
+                <button key={e.employeeCode} type="button" onClick={() => setStopCode(e.employeeCode)} className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50" style={stopCode === e.employeeCode ? { background: "rgba(249,115,22,0.1)", color: "#ea580c" } : undefined}>
+                  <strong>{e.name}</strong> <span className="text-on-surface-variant">{e.territory} · {e.employeeCode}</span>
+                </button>
+              ))}
+              {stopList.length === 0 && <div className="px-3 py-4 text-sm text-gray-400">{emps.length ? "Nothing found" : "Loading…"}</div>}
+            </div>
+            <input value={stopReason} onChange={(e) => setStopReason(e.target.value)} placeholder="Reason (optional)" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setStopOpen(false)} className="h-10 px-4 rounded-lg bg-surface-container-low">Cancel</button>
+              <button type="button" onClick={() => void addStop()} disabled={!stopCode || busy === "stop"} className="h-10 px-4 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-semibold disabled:opacity-50">{busy === "stop" ? "Saving…" : "Stop Salary"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

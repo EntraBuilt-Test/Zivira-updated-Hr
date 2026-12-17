@@ -140,6 +140,16 @@ export default function LeaveEntitlementPage() {
     if (!rows || !shown) return;
     const XLSX = await import("xlsx");
     const head = shown.tab === "View" ? `Leave Status View for ${MONTHS[shown.fromM - 1]} ${shown.year} To ${MONTHS[shown.toM - 1]} ${shown.year}` : `Leave Entitlement ${shown.year}`;
+    if (shown.tab === "View" && isPast(shown.year, shown.toM)) {
+      const bal = `Leave Balance (end of ${MONTHS[shown.toM - 1]} ${shown.year})`;
+      const a2: (string | number)[][] = [[head], ["S.No", "Employee id", "FieldForce Name", "Designation", "HQ", "Joining Date", "Leave Taken", "", "", "", bal, "", "", ""], ["", "", "", "", "", "", "CL", "PL", "SL", "LOP", "CL", "PL", "SL", "LOP"]];
+      rows.forEach((r, i) => a2.push([i + 1, r.employeeCode, r.name, shortDesig(r.designation), r.territory, dmy(r.joinDate), ...Q.map((k) => r.taken[k]), ...Q.map((k) => r.balance[k])]));
+      const w2 = XLSX.utils.aoa_to_sheet(a2);
+      w2["!merges"] = [{ s: { r: 1, c: 6 }, e: { r: 1, c: 9 } }, { s: { r: 1, c: 10 }, e: { r: 1, c: 13 } }];
+      const b2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(b2, w2, "Leave Status");
+      XLSX.writeFile(b2, `Leave_Status_View_${MONTHS[shown.fromM - 1]}-${MONTHS[shown.toM - 1]}_${shown.year}.xlsx`);
+      return;
+    }
     const g2 = shown.tab === "View" ? "Leave Taken" : "Leave Balance";
     const aoa: (string | number)[][] = [[head], ["S.No", "Employee id", "FieldForce Name", "Designation", "HQ", "Joining Date", "Leave Eligibility", "", "", "", g2, "", "", "", ...(shown.tab === "View" ? ["Leave Balance", "", "", ""] : [])],
       ["", "", "", "", "", "", "CL", "PL", "SL", "LOP", "CL", "PL", "SL", "LOP", ...(shown.tab === "View" ? ["CL", "PL", "SL", "LOP"] : [])]];
@@ -151,6 +161,10 @@ export default function LeaveEntitlementPage() {
     XLSX.writeFile(wb, `${shown.tab === "View" ? "Leave_Status_View" : "Leave_Entitlement"}_${shown.year}.xlsx`);
   }
 
+  // Past period (history): no Eligibility columns - only Leave Taken and the balance as it was at the end of that period.
+  const nowY = new Date().getFullYear(); const nowM = new Date().getMonth() + 1;
+  const isPast = (y: number, to: number) => y < nowY || (y === nowY && to < nowM);
+  const past = shown?.tab === "View" && isPast(shown.year, shown.toM);
   const btn = "h-10 px-4 rounded-md text-sm font-semibold";
   const th = "border border-teal-700/30 px-2 py-1.5 text-white text-xs font-semibold";
   const td = "border border-gray-200 px-2 py-1 text-[12px]";
@@ -260,23 +274,24 @@ export default function LeaveEntitlementPage() {
           </div>
           <div className="rounded-xl border border-gray-200 bg-white overflow-auto le-print">
             <div className="text-center font-bold underline py-2 text-sm">Leave Status View for the Month of {MONTHS[shown.fromM - 1]} {shown.year} To {MONTHS[shown.toM - 1]} {shown.year}</div>
+            {past ? <div className="px-3 pb-1 text-xs text-gray-500">Past period: showing leave taken and the balance as it was at the end of {MONTHS[shown.toM - 1]} {shown.year}.</div> : null}
             {shown.root ? <div className="px-3 pb-2 text-xs">Field Force Name : <strong>{(() => { const e = emps.find((x) => s(x.employeeCode) === shown.root); return e ? `${s(e.name).toUpperCase()} - ${shortDesig(e.designation)} - ${s(e.territory).toUpperCase()}` : shown.root; })()}</strong></div> : null}
             <table className="w-full border-collapse">
               <thead style={{ background: "#0e9fb8" }}>
                 <tr>
                   {["S.No", "Employee id", "FieldForce Name", "Designation", "HQ", "Joining Date"].map((h) => <th key={h} rowSpan={2} className={th}>{h}</th>)}
-                  <th colSpan={4} className={th}>Leave Eligibility</th>
+                  {!past && <th colSpan={4} className={th}>Leave Eligibility</th>}
                   <th colSpan={4} className={th}>{shown.fromM === shown.toM ? `${MONTHS[shown.fromM - 1]}-${shown.year}` : `${MONTHS[shown.fromM - 1]} - ${MONTHS[shown.toM - 1]} ${shown.year}`}<br />Leave Taken</th>
-                  <th colSpan={4} className={th}>Leave Balance</th>
+                  <th colSpan={4} className={th}>Leave Balance{past ? <><br /><span className="font-normal">(end of {MONTHS[shown.toM - 1]} {shown.year})</span></> : null}</th>
                 </tr>
-                <tr>{[...Q, ...Q, ...Q].map((k, i) => <th key={i} className={th}>{QL[k]}</th>)}</tr>
+                <tr>{(past ? [...Q, ...Q] : [...Q, ...Q, ...Q]).map((k, i) => <th key={i} className={th}>{QL[k]}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.length === 0 ? <tr><td colSpan={18} className="p-6 text-center text-gray-500">No employees.</td></tr> : rows.map((r, i) => (
+                {rows.length === 0 ? <tr><td colSpan={past ? 14 : 18} className="p-6 text-center text-gray-500">No employees.</td></tr> : rows.map((r, i) => (
                   <tr key={r.employeeCode} style={{ background: desigColor(r.designation) }}>
                     <td className={td}>{i + 1}</td><td className={td}>{r.employeeCode}</td><td className={td}>{s(r.name).toUpperCase()}</td>
                     <td className={td}>{shortDesig(r.designation)}</td><td className={td}>{s(r.territory).toUpperCase()}</td><td className={td}>{dmy(r.joinDate)}</td>
-                    {Q.map((k) => <td key={`e${k}`} className={`${td} text-center`} style={{ color: "#4338ca" }}>{fmt(r.eligibility[k])}</td>)}
+                    {!past && Q.map((k) => <td key={`e${k}`} className={`${td} text-center`} style={{ color: "#4338ca" }}>{fmt(r.eligibility[k])}</td>)}
                     {Q.map((k) => <td key={`t${k}`} className={`${td} text-center`} style={{ color: "#4338ca" }}>{r.taken[k] ? fmt(r.taken[k]) : ""}</td>)}
                     {Q.map((k) => <td key={`b${k}`} className={`${td} text-center`} style={neg(r.balance[k]) ?? { color: "#4338ca" }}>{fmt(r.balance[k])}</td>)}
                   </tr>

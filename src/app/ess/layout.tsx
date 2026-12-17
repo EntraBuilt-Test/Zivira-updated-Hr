@@ -2,11 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getStoredUser, clearToken } from "@/lib/api-client";
+import { getStoredUser, clearToken, apiClient } from "@/lib/api-client";
 
 export default function ESSLayout({ children }: { children: React.ReactNode }) {
   const [displayName, setDisplayName] = useState("Employee");
   const [designation, setDesignation] = useState("");
+  // Dec 2026 -- "Team Leave" only for people who have a team (they approve their team's leave here)
+  const [teamPending, setTeamPending] = useState<number | null>(null);
+  useEffect(() => {
+    apiClient.essTeamLeave().then((r) => setTeamPending(r.data.teamSize ? r.data.leaves.filter((l) => l.status === "PENDING").length : null)).catch(() => setTeamPending(null));
+  }, []);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -48,6 +53,11 @@ export default function ESSLayout({ children }: { children: React.ReactNode }) {
               <Link href="/ess" className="hover:text-orange-600 dark:hover:text-orange-400 pt-5 pb-5 transition-colors">Dashboard</Link>
               <Link href="/ess/payslips" className="hover:text-orange-600 dark:hover:text-orange-400 pt-5 pb-5 transition-colors">Payslips</Link>
               <Link href="/ess/leave/apply" className="hover:text-orange-600 dark:hover:text-orange-400 pt-5 pb-5 transition-colors">Leave</Link>
+              {teamPending !== null && (
+                <Link href="/ess/team-leave" className="hover:text-orange-600 dark:hover:text-orange-400 pt-5 pb-5 transition-colors">
+                  Team Leave{teamPending ? <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-orange-600 text-white">{teamPending}</span> : null}
+                </Link>
+              )}
             </nav>
           </div>
           <div className="flex items-center gap-4">

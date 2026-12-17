@@ -275,7 +275,14 @@ export default function LeaveManagementPage() {
                         </>
                       )}
                     </div>
+                    {req.approverCode ? (
+                      <div className="flex items-center gap-2 self-end sm:self-auto px-3 py-1.5 rounded-lg text-sm" style={{ background: "#eff6ff", color: "#1e40af" }} title="Leave is approved or declined by the reporting manager">
+                        <span className="material-symbols-outlined text-[18px]">hourglass_top</span>
+                        <span>Waiting for <strong>{req.approverName} ({req.approverCode})</strong> · {req.approverWhere}</span>
+                      </div>
+                    ) : (
                     <div className="flex items-center gap-space-sm self-end sm:self-auto">
+                      <span className="text-xs text-on-surface-variant mr-1">No reporting manager - HR decides</span>
                       <button
                         onClick={() => handleReject(req.id, req.employeeName ?? req.employeeCode)}
                         className="px-3 py-1.5 rounded-lg bg-error-container text-on-error-container hover:bg-error hover:text-on-error transition-colors font-label-md text-label-md font-semibold"
@@ -290,6 +297,7 @@ export default function LeaveManagementPage() {
                         <span>Approve Leave</span>
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               ))

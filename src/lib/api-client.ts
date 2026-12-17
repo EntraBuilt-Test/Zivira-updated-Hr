@@ -178,6 +178,10 @@ export type LeaveApplication = {
   approvedBy?: string | null;
   approvedAt?: string | null;
   rejectReason?: string | null;
+  // Dec 2026 -- who approves: the employee's active reporting manager (null = no manager, HR decides)
+  approverCode?: string | null;
+  approverName?: string | null;
+  approverWhere?: string | null;
 };
 
 export type Loan = {
@@ -592,6 +596,10 @@ export const apiClient = {
   // Leave (HR side)
   leaveApplications: (status?: string) =>
     request<LeaveApplication[]>(`/company/leave${status ? `?status=${status}` : ""}`),
+  // Dec 2026 -- office staff manager: team leave approval (HR portal Employee Login)
+  essTeamLeave: () => request<{ teamSize: number; leaves: (LeaveApplication & { designation?: string })[] }>("/ess/team-leave"),
+  essApproveTeamLeave: (id: string) => request<LeaveApplication>(`/ess/team-leave/${id}/approve`, { method: "POST", body: "{}" }),
+  essRejectTeamLeave: (id: string, reason?: string) => request<LeaveApplication>(`/ess/team-leave/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
   approveLeave: (id: string) => request<LeaveApplication>(`/company/leave/${id}/approve`, { method: "PATCH" }),
   rejectLeave: (id: string, reason?: string) =>
     request<LeaveApplication>(`/company/leave/${id}/reject`, { method: "PATCH", body: JSON.stringify({ reason }) }),

@@ -129,6 +129,7 @@ export default function PayrollSalaryPage() {
       { key: "pt", label: "PROF TAX RELATED ITEMS", total: n(run.professionalTax), lines: [{ label: "Professional Tax", value: n(run.professionalTax) }], level: 1 },
       { key: "it", label: "INCOME TAX RELATED ITEMS", total: n(run.estimatedTax), lines: [{ label: "Income Tax (TDS) this month", value: n(run.estimatedTax) }], level: 1 },
       { key: "loan", label: "LOAN ITEMS", total: n(run.loanDeduction), lines: [{ label: "Loan EMI this month", value: n(run.loanDeduction) }], level: 1 },
+      { key: "reimb", label: "REIMBURSEMENT (added to net pay)", total: n(run.reimbursement), lines: [{ label: "Approved claims paid this month", value: n(run.reimbursement) }], level: 1 },
     ];
   }, [run]);
 

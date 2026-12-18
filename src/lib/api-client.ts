@@ -78,13 +78,24 @@ export type PayrollRun = {
   otHours: number;
   otAmount: number;
   netPay: number;
+  reimbursement?: number;
+  paidAt?: string | null;
+  payMode?: "BANK" | "CASH" | null;
   status: "DRAFT" | "HR_APPROVED" | "LOCKED";
   approvedBy?: string | null;
   approvedAt?: string | null;
 };
 
 // Dec 2026 -- greytHR-style Payroll Overview (GET /company/payroll/overview)
-export type PayrollMonthSettings = { inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[] };
+export type PayrollMonthSettings = { inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[]; lopOverrides?: { employeeCode: string; days: number; reason?: string }[] };
+export type PayrollPersonBase = { employeeCode: string; name: string; designation: string; territory: string };
+export type LopRow = PayrollPersonBase & { absent: number; lwpLeave: number; overBalance: number; auto: number; override: { days: number; reason: string; by: string } | null; final: number; stopped: boolean; run: { lwpDays: number; lwpDeduction: number; status: string; workingDays: number } | null };
+export type Reimbursement = PayrollPersonBase & { id: string; month: string; category: string; amount: number; note?: string | null; status: "APPROVED" | "APPLIED"; createdBy?: string | null; createdAt?: string };
+export type RevisionStruct = { id: string; ctc: number; basicPercent: number; hraPercent: number; allowancePercent: number; effectiveFrom: string };
+export type RevisionRow = PayrollPersonBase & { joinDate: string | null; current: RevisionStruct | null; previous: RevisionStruct | null; upcoming: RevisionStruct[]; history: RevisionStruct[] };
+export type IncomeTaxRow = PayrollPersonBase & { id: string; status: string; monthGross: number; monthTax: number; ytdGross: number; ytdTax: number; months: number };
+export type RegisterRow = PayrollRun & PayrollPersonBase & { state: string; gross: number; reimbursement?: number; prevNet: number | null; prevGross: number | null; prevLwp: number | null };
+export type PayoutRow = PayrollPersonBase & { id: string; netPay: number; status: string; paidAt: string | null; payMode: "BANK" | "CASH" | null; bank: { accountHolderName: string; accountNumber: string; ifsc: string; bankName: string } | null };
 export type PayrollPerson = { employeeCode: string; name: string; designation: string; territory: string; reason?: string; netPay?: number };
 export type PayrollOverview = {
   month: string; daysInMonth: number;
@@ -599,6 +610,26 @@ export const apiClient = {
     request<PayrollMonthSettings>(`/company/payroll/month/${month}`, { method: "PUT", body: JSON.stringify(input) }),
   stopSalary: (month: string, employeeCode: string, reason?: string) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary`, { method: "POST", body: JSON.stringify({ employeeCode, reason }) }),
+  // Dec 2026 -- Payroll Inputs / Verify / Payout pages
+  payrollLopDays: (month: string) => request<{ month: string; locked: boolean; rows: LopRow[] }>(`/company/payroll/lop-days?month=${month}`),
+  setPayrollLopDays: (month: string, employeeCode: string, days: number | null, reason?: string) =>
+    request<{ ok: boolean }>(`/company/payroll/lop-days/${month}`, { method: "PUT", body: JSON.stringify({ employeeCode, days, reason }) }),
+  payrollLoans: () => request<(Loan & PayrollPersonBase & { emisPaid: number; amountPaid: number; createdAt?: string })[]>("/company/payroll/loans"),
+  updateLoan: (id: string, input: { emiAmount?: number; status?: "ACTIVE" | "CLOSED"; reason?: string }) =>
+    request<Loan>(`/company/payroll/loans/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  payrollArrears: (month?: string) => request<(Arrear & PayrollPersonBase & { createdAt?: string })[]>(`/company/payroll/arrears${month ? `?month=${month}` : ""}`),
+  deleteArrear: (id: string) => request<{ ok: boolean }>(`/company/payroll/arrears/${id}`, { method: "DELETE" }),
+  reimbursements: (month?: string) => request<Reimbursement[]>(`/company/payroll/reimbursements${month ? `?month=${month}` : ""}`),
+  createReimbursement: (input: { employeeCode: string; month: string; category: string; amount: number; note?: string }) =>
+    request<Reimbursement>("/company/payroll/reimbursements", { method: "POST", body: JSON.stringify(input) }),
+  deleteReimbursement: (id: string) => request<{ ok: boolean }>(`/company/payroll/reimbursements/${id}`, { method: "DELETE" }),
+  salaryRevisions: () => request<RevisionRow[]>("/company/payroll/revisions"),
+  payrollIncomeTax: (month: string) => request<{ month: string; fyStart: string; rows: IncomeTaxRow[] }>(`/company/payroll/income-tax?month=${month}`),
+  payrollStopped: () => request<(PayrollPersonBase & { month: string; monthLocked: boolean; reason: string; by: string; at: string | null })[]>("/company/payroll/stopped"),
+  payrollRegister: (month: string) => request<{ month: string; previousMonth: string; rows: RegisterRow[]; droppedOut: (PayrollPersonBase & { prevNet: number })[] }>(`/company/payroll/register?month=${month}`),
+  payrollPayout: (month: string) => request<{ month: string; rows: PayoutRow[] }>(`/company/payroll/payout?month=${month}`),
+  markPayout: (month: string, ids: string[], paid: boolean, mode?: "BANK" | "CASH") =>
+    request<{ ok: boolean }>(`/company/payroll/payout/${month}/mark`, { method: "POST", body: JSON.stringify({ ids, paid, mode }) }),
   removeStopSalary: (month: string, employeeCode: string) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary/${encodeURIComponent(employeeCode)}`, { method: "DELETE" }),
   payrollRuns: (month?: string) =>

@@ -1,7 +1,7 @@
 "use client";
 
 // Dec 2026 -- greytHR-style Payroll menu bar shown on every payroll page:
-// Overview | Payroll Inputs | Process | Verify | Payout | Setup. Items we have not built yet are shown as "Soon".
+// Overview | Payroll Inputs | Process | Verify | Payout | Setup.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,14 +14,16 @@ const MENUS: { label: string; href?: string; items?: Item[] }[] = [
     items: [
       { label: "Salary", href: "/payroll/salary" },
       { label: "Stop Salary Processing", href: "/payroll#stop-salary" },
-      { label: "Loan" }, { label: "Salary Revisions" }, { label: "Income Tax" }, { label: "Reimbursement" },
-      { label: "Employee LOP Days" }, { label: "Arrears" }, { label: "Release Salary" },
+      { label: "Loan", href: "/payroll/loans" }, { label: "Salary Revisions", href: "/payroll/revisions" },
+      { label: "Income Tax", href: "/payroll/income-tax" }, { label: "Reimbursement", href: "/payroll/reimbursement" },
+      { label: "Employee LOP Days", href: "/payroll/lop-days" }, { label: "Arrears", href: "/payroll/arrears" },
+      { label: "Release Salary", href: "/payroll/release-salary" },
       { label: "Final Settlement", href: "/exit" },
     ],
   },
   { label: "Process", items: [{ label: "Run Payroll", href: "/payroll/run" }, { label: "Payroll Hold Queue", href: "/payroll/hold-queue" }] },
-  { label: "Verify", items: [{ label: "Salary Register" }, { label: "Payroll Statement" }] },
-  { label: "Payout", items: [{ label: "Bank Transfer" }, { label: "Cash Payout" }] },
+  { label: "Verify", items: [{ label: "Salary Register", href: "/payroll/register" }, { label: "Payroll Difference", href: "/payroll/register?tab=difference" }] },
+  { label: "Payout", items: [{ label: "Bank Transfer", href: "/payroll/payout" }, { label: "Cash Payout", href: "/payroll/payout?tab=cash" }] },
   { label: "Setup", items: [{ label: "Payroll Settings", href: "/settings/payroll" }] },
 ];
 
@@ -35,7 +37,7 @@ export function PayrollNav() {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  const activeMenu = (m: (typeof MENUS)[number]) => (m.href ? path === m.href : (m.items || []).some((i) => i.href && path === i.href.split("#")[0] && i.href !== "/payroll#stop-salary"));
+  const activeMenu = (m: (typeof MENUS)[number]) => (m.href ? path === m.href : (m.items || []).some((i) => i.href && path === i.href.split(/[#?]/)[0] && i.href !== "/payroll#stop-salary"));
 
   return (
     <div ref={ref} className="flex flex-wrap items-center gap-1 bg-surface-container-lowest rounded-xl shadow-sm px-2 py-1.5">

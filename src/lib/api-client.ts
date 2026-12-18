@@ -638,6 +638,10 @@ export const apiClient = {
     request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}`, { method: "PUT", body: JSON.stringify(input) }),
   settleFfs: (employeeCode: string, settle: boolean) =>
     request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}/settle`, { method: "POST", body: JSON.stringify({ settle }) }),
+  // TEMPORARY payroll testing
+  testAttendance: (month: string) => request<{ month: string; batch: string; people: (PayrollPersonBase & { days: number; absent: number; leave: number })[] }>(`/company/payroll/test-attendance?month=${month}`),
+  createTestAttendance: (month: string) => request<{ month: string; people: string[]; rows: number; refreshedDraftRows: number }>("/company/payroll/test-attendance", { method: "POST", body: JSON.stringify({ month }) }),
+  removeTestAttendance: (month: string) => request<{ month: string; removed: number; people: number; refreshedDraftRows: number }>(`/company/payroll/test-attendance/${month}`, { method: "DELETE" }),
   removeStopSalary: (month: string, employeeCode: string) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary/${encodeURIComponent(employeeCode)}`, { method: "DELETE" }),
   payrollRuns: (month?: string) =>

@@ -72,6 +72,52 @@ function PeopleCard({ title, people, empty = "No Records", extra, id, onRemove }
   );
 }
 
+// TEMPORARY (Dec 2026) -- payroll testing: one month of test attendance for 10 office staff, removable in one click.
+function TestDataBox({ month, onChanged }: { month: string; onChanged: () => void }) {
+  const [people, setPeople] = useState<{ employeeCode: string; name: string; territory: string; days: number; absent: number; leave: number }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => { try { setPeople((await apiClient.testAttendance(month)).data.people); } catch { setPeople([]); } }, [month]);
+  useEffect(() => { void load(); }, [load]);
+  const label = `${FULL[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+  async function create() {
+    if (!confirm(`Create TEST attendance for ${label} for 10 office staff?\n\nMon-Sat present (Sunday and state holidays off), approved leave as Leave, a few Absent days. Days with real attendance are not touched. You can remove it all later.`)) return;
+    setBusy(true);
+    try { const r = await apiClient.createTestAttendance(month); toast.success(`Test attendance made: ${r.data.rows} day(s) for ${r.data.people.length} people.${r.data.refreshedDraftRows ? ` LOP updated in ${r.data.refreshedDraftRows} draft row(s).` : ""}`); await load(); onChanged(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
+  }
+  async function remove() {
+    if (!confirm(`Remove all TEST attendance for ${label}? Real attendance is not touched, and LOP in draft payroll rows goes back.`)) return;
+    setBusy(true);
+    try { const r = await apiClient.removeTestAttendance(month); toast.success(`Removed ${r.data.removed} test day(s).`); await load(); onChanged(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
+  }
+  return (
+    <section className="rounded-xl p-space-md flex flex-col gap-3" style={{ border: "2px dashed #fdba74", background: "#fffbeb" }}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="font-semibold flex items-center gap-2"><span className="material-symbols-outlined" style={{ color: "#d97706" }}>science</span>Payroll test data · {label}</div>
+          <div className="text-sm text-on-surface-variant">{people.length ? `${people.length} people have TEST attendance this month.` : "One month of test attendance for 10 office staff, to test payroll. Remove it after testing."}</div>
+        </div>
+        {people.length ? (
+          <button type="button" disabled={busy} onClick={() => void remove()} className="h-10 px-4 rounded-lg font-semibold text-white disabled:opacity-60" style={{ background: "#dc2626" }}>{busy ? "Removing…" : "Remove test data"}</button>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => void create()} className="h-10 px-4 rounded-lg font-semibold text-white disabled:opacity-60" style={{ background: "#d97706" }}>{busy ? "Creating…" : "Create test attendance (10 office staff)"}</button>
+        )}
+      </div>
+      {people.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
+          {people.map((p) => (
+            <div key={p.employeeCode} className="rounded-lg bg-white px-3 py-2 text-sm">
+              <div className="font-semibold truncate">{p.name} <span className="text-on-surface-variant font-normal">#{p.employeeCode}</span></div>
+              <div className="text-[12px] text-on-surface-variant">{p.days - p.absent - p.leave} present · <span style={{ color: p.absent ? "#b91c1c" : undefined }}>{p.absent} absent</span> · {p.leave} leave</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function PayrollOverviewPage() {
   const [month, setMonth] = useState(thisMonth());
   const [data, setData] = useState<PayrollOverview | null>(null);
@@ -269,6 +315,8 @@ export default function PayrollOverviewPage() {
           </div>
         </>
       )}
+
+      <TestDataBox month={month} onChanged={() => void load(month)} />
 
       {stopOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setStopOpen(false)}>

@@ -78,6 +78,10 @@ export default function PayrollSalaryPage() {
   const [help, setHelp] = useState(true);
   const [q, setQ] = useState("");
   const [openG, setOpenG] = useState<Set<string>>(new Set());
+  const [lopOpen, setLopOpen] = useState(false);
+  const [lopDays, setLopDays] = useState("");
+  const [lopReason, setLopReason] = useState("");
+  const [lopBusy, setLopBusy] = useState(false);
 
   useEffect(() => { apiClient.employees().then((r) => setEmps(r.data.filter((e) => e.status === "ACTIVE" && !e.codePending).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setEmps([])); }, []);
   useEffect(() => {
@@ -149,6 +153,17 @@ export default function PayrollSalaryPage() {
     finally { setBusy(false); }
   }
 
+  const lopOverride = emp ? settings?.lopOverrides?.find((o) => o.employeeCode === emp.employeeCode) : undefined;
+  const canEditLop = Boolean(run && run.status === "DRAFT" && !settings?.inputsLocked && !settings?.payrollLocked);
+  async function saveLop(clear = false) {
+    if (!emp) return;
+    const d = clear ? null : Number(lopDays);
+    if (!clear && (!Number.isFinite(d) || (d as number) < 0 || (d as number) > 31)) { toast.error("Enter days between 0 and 31"); return; }
+    setLopBusy(true);
+    try { await apiClient.setPayrollLopDays(month, emp.employeeCode, d, lopReason || undefined); toast.success(clear ? "LOP back to automatic." : "LOP days saved - net pay updated."); setLopOpen(false); await load(month); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setLopBusy(false); }
+  }
+
   const btnO = "h-11 px-5 rounded-lg border-2 font-label-lg text-label-lg flex items-center";
   return (
     <div className="flex flex-col w-full font-body-md text-on-surface gap-space-md">
@@ -189,6 +204,24 @@ export default function PayrollSalaryPage() {
         )}
       </section>
 
+      {lopOpen && emp && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setLopOpen(false)}>
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 flex flex-col gap-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold">LOP days · {emp.name} · {FULL[mm - 1]} {y}</h3>
+            <p className="text-sm text-on-surface-variant">Now {n(run?.lwpDays)} day(s){lopOverride ? " (corrected by HR)" : " (automatic: absent + Loss of Pay leave + leave beyond balance)"}. The deduction and net pay update at once.</p>
+            <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">LOP days</span>
+              <input autoFocus value={lopDays} onChange={(e) => setLopDays(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" /></label>
+            <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">Reason</span>
+              <input value={lopReason} onChange={(e) => setLopReason(e.target.value)} placeholder="e.g. attendance correction" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" /></label>
+            <div className="flex justify-end gap-2">
+              {lopOverride && <button type="button" disabled={lopBusy} onClick={() => void saveLop(true)} className="h-10 px-4 rounded-lg bg-surface-container-low">Use automatic</button>}
+              <button type="button" onClick={() => setLopOpen(false)} className="h-10 px-4 rounded-lg bg-surface-container-low">Cancel</button>
+              <button type="button" disabled={lopBusy} onClick={() => void saveLop()} className="h-10 px-4 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-semibold disabled:opacity-50">{lopBusy ? "Saving…" : "Save"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {!emp ? (
         <section className="bg-surface-container-lowest rounded-xl shadow-sm p-12 text-center text-on-surface-variant">
           <span className="material-symbols-outlined text-[44px]" style={{ color: "#ea580c" }}>person_search</span>
@@ -223,7 +256,10 @@ export default function PayrollSalaryPage() {
                       </button>
                       {open && g.lines.map((l) => (
                         <div key={l.label} className="flex items-center justify-between py-2.5 pr-space-md border-b border-surface-container-high text-sm bg-surface-container-low/30" style={{ paddingLeft: 72 }}>
-                          <span className="text-on-surface-variant">{l.label}{l.note ? <span className="text-[12px]"> · {l.note}</span> : null}</span>
+                          <span className="text-on-surface-variant flex items-center gap-2">{l.label}{l.note ? <span className="text-[12px]"> · {l.note}</span> : null}
+                            {l.label.startsWith("Loss of Pay") && lopOverride && <span className="text-[11px] font-semibold" style={{ color: "#ea580c" }}>corrected</span>}
+                            {l.label.startsWith("Loss of Pay") && canEditLop && <button type="button" onClick={(ev) => { ev.stopPropagation(); setLopDays(String(n(run?.lwpDays))); setLopReason(lopOverride?.reason ?? ""); setLopOpen(true); }} className="flex items-center gap-0.5 text-[12px] font-semibold px-2 py-0.5 rounded" style={{ color: "#ea580c", background: "#fff7ed" }}><span className="material-symbols-outlined text-[14px]">edit</span>Edit</button>}
+                          </span>
                           <span className="tabular-nums" style={l.value < 0 ? { color: "#b91c1c" } : undefined}>{g.key === "days" ? l.value : amt(l.value)}</span>
                         </div>
                       ))}

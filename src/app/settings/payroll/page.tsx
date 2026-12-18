@@ -126,12 +126,12 @@ export default function PayrollSettingsPage() {
                   className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-950" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-500 mb-1">Wage Ceiling (₹, on Basic)</label>
+                <label className="block text-xs font-semibold text-gray-500 mb-1">Wage Ceiling (₹, on Basic · 0 = no ceiling)</label>
                 <input type="number" value={rule.pfWageCeiling} onChange={(e) => updateRule("pfWageCeiling", Number(e.target.value))}
                   className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-950" />
               </div>
             </div>
-            <p className="text-xs text-gray-400">PF Employee deduction = min(Basic, Wage Ceiling) × Employee Rate. Employer contribution is informational only — not deducted from net pay.</p>
+            <p className="text-xs text-gray-400">PF Employee deduction = Basic × Employee Rate (with a Wage Ceiling above 0: min(Basic, Ceiling) × Rate). Employer contribution is informational only — not deducted from net pay.</p>
           </div>
 
           {/* Professional Tax */}
@@ -149,6 +149,7 @@ export default function PayrollSettingsPage() {
                   <th className="py-2 font-semibold">Min Gross (₹)</th>
                   <th className="py-2 font-semibold">Max Gross (₹, blank = no cap)</th>
                   <th className="py-2 font-semibold">PT Amount (₹/month)</th>
+                  <th className="py-2 font-semibold">February (₹, blank = same)</th>
                   <th className="py-2 font-semibold text-right">Action</th>
                 </tr>
               </thead>
@@ -166,6 +167,11 @@ export default function PayrollSettingsPage() {
                     </td>
                     <td className="py-2 pr-2">
                       <input type="number" value={slab.amount} onChange={(e) => updateSlab(i, { amount: Number(e.target.value) })}
+                        className="w-28 border border-gray-300 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-950" />
+                    </td>
+                    <td className="py-2 pr-2">
+                      <input type="number" value={slab.februaryAmount ?? ""} placeholder="Same"
+                        onChange={(e) => updateSlab(i, { februaryAmount: e.target.value === "" ? null : Number(e.target.value) })}
                         className="w-28 border border-gray-300 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-950" />
                     </td>
                     <td className="py-2 text-right">
@@ -204,7 +210,7 @@ export default function PayrollSettingsPage() {
                   className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-950" />
               </div>
             </div>
-            <p className="text-xs text-gray-400">Employees whose Gross Earnings exceed the wage ceiling are not ESI-eligible and are skipped automatically.</p>
+            <p className="text-xs text-gray-400">ESI is deducted only when Gross Earnings are up to the wage ceiling (20,999); above it there is no ESI.</p>
           </div>
 
           {/* OT */}

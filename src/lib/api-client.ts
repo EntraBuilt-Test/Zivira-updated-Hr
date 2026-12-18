@@ -88,6 +88,8 @@ export type PayrollRun = {
 
 // Dec 2026 -- greytHR-style Payroll Overview (GET /company/payroll/overview)
 export type PayrollMonthSettings = { inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[]; lopOverrides?: { employeeCode: string; days: number; reason?: string }[] };
+export type FfsLine = { label: string; amount: number; note?: string };
+export type FfsRecord = { id: string; employeeCode: string; lastWorkingDay: string | null; settlementMonth: string; earnings: FfsLine[]; deductions: FfsLine[]; totalEarnings: number; totalDeductions: number; netPayable: number; notes: string; status: "DRAFT" | "SETTLED"; closeLoans: boolean; settledAt: string | null; settledBy: string | null; updatedBy: string | null; updatedAt?: string };
 export type PayrollPersonBase = { employeeCode: string; name: string; designation: string; territory: string };
 export type LopRow = PayrollPersonBase & { absent: number; lwpLeave: number; overBalance: number; auto: number; override: { days: number; reason: string; by: string } | null; final: number; stopped: boolean; run: { lwpDays: number; lwpDeduction: number; status: string; workingDays: number } | null };
 export type Reimbursement = PayrollPersonBase & { id: string; month: string; category: string; amount: number; note?: string | null; status: "APPROVED" | "APPLIED"; createdBy?: string | null; createdAt?: string };
@@ -110,7 +112,7 @@ export type PayrollOverview = {
   locationsWithoutPtState: string[];
 };
 
-export type ProfessionalTaxSlab = { minGross: number; maxGross: number | null; amount: number };
+export type ProfessionalTaxSlab = { minGross: number; maxGross: number | null; amount: number; februaryAmount?: number | null };
 
 // Phase 2 "Advanced Statutory Calculations" + the old mock UI's "Payroll
 // Rules Engine" — one editable ACTIVE rule set per tenant.
@@ -630,6 +632,12 @@ export const apiClient = {
   payrollPayout: (month: string) => request<{ month: string; rows: PayoutRow[] }>(`/company/payroll/payout?month=${month}`),
   markPayout: (month: string, ids: string[], paid: boolean, mode?: "BANK" | "CASH") =>
     request<{ ok: boolean }>(`/company/payroll/payout/${month}/mark`, { method: "POST", body: JSON.stringify({ ids, paid, mode }) }),
+  ffsList: () => request<{ employeeCode: string; status: "DRAFT" | "SETTLED"; netPayable: number; settlementMonth: string; settledAt: string | null }[]>("/company/payroll/ffs"),
+  ffs: (employeeCode: string) => request<FfsRecord | null>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}`),
+  saveFfs: (employeeCode: string, input: { settlementMonth: string; earnings: FfsLine[]; deductions: FfsLine[]; notes?: string; closeLoans?: boolean }) =>
+    request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}`, { method: "PUT", body: JSON.stringify(input) }),
+  settleFfs: (employeeCode: string, settle: boolean) =>
+    request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}/settle`, { method: "POST", body: JSON.stringify({ settle }) }),
   removeStopSalary: (month: string, employeeCode: string) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary/${encodeURIComponent(employeeCode)}`, { method: "DELETE" }),
   payrollRuns: (month?: string) =>

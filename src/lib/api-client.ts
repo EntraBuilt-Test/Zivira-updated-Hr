@@ -87,7 +87,7 @@ export type PayrollRun = {
 };
 
 // Dec 2026 -- greytHR-style Payroll Overview (GET /company/payroll/overview)
-export type PayrollMonthSettings = { inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[]; lopOverrides?: { employeeCode: string; days: number; reason?: string }[] };
+export type PayrollMonthSettings = { cutoff?: { from: string; to: string; custom: boolean }; inputsLocked: boolean; employeeViewHeld: boolean; payrollLocked: boolean; stopSalary: { employeeCode: string; reason?: string; by?: string; at?: string }[]; lopOverrides?: { employeeCode: string; days: number; reason?: string }[] };
 export type FfsLine = { label: string; amount: number; note?: string };
 export type FfsRecord = { id: string; employeeCode: string; lastWorkingDay: string | null; settlementMonth: string; earnings: FfsLine[]; deductions: FfsLine[]; totalEarnings: number; totalDeductions: number; netPayable: number; notes: string; status: "DRAFT" | "SETTLED"; closeLoans: boolean; settledAt: string | null; settledBy: string | null; updatedBy: string | null; updatedAt?: string };
 export type PayrollPersonBase = { employeeCode: string; name: string; designation: string; territory: string };
@@ -608,7 +608,7 @@ export const apiClient = {
     request<PayrollRun[]>("/company/payroll/runs", { method: "POST", body: JSON.stringify({ month, employeeCode }) }),
   // Dec 2026 -- greytHR-style Payroll Overview
   payrollOverview: (month: string) => request<PayrollOverview>(`/company/payroll/overview?month=${month}`),
-  setPayrollMonth: (month: string, input: Partial<Pick<PayrollMonthSettings, "inputsLocked" | "employeeViewHeld" | "payrollLocked">>) =>
+  setPayrollMonth: (month: string, input: Partial<Pick<PayrollMonthSettings, "inputsLocked" | "employeeViewHeld" | "payrollLocked">> & { cutoffFrom?: string | null; cutoffTo?: string | null }) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}`, { method: "PUT", body: JSON.stringify(input) }),
   stopSalary: (month: string, employeeCode: string, reason?: string) =>
     request<PayrollMonthSettings>(`/company/payroll/month/${month}/stop-salary`, { method: "POST", body: JSON.stringify({ employeeCode, reason }) }),

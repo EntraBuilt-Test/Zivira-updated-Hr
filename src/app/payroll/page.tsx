@@ -129,6 +129,9 @@ export default function PayrollOverviewPage() {
   const [stopQ, setStopQ] = useState("");
   const [stopCode, setStopCode] = useState("");
   const [stopReason, setStopReason] = useState("");
+  const [cutOpen, setCutOpen] = useState(false);
+  const [cutFrom, setCutFrom] = useState("");
+  const [cutTo, setCutTo] = useState("");
 
   const load = useCallback(async (m: string) => {
     setLoading(true);
@@ -162,6 +165,18 @@ export default function PayrollOverviewPage() {
     catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
     finally { setBusy(null); }
   }
+
+  async function saveCutoff(reset = false) {
+    if (!reset && (!cutFrom || !cutTo)) { toast.error("Choose both dates"); return; }
+    setBusy("cutoff");
+    try {
+      await apiClient.setPayrollMonth(month, reset ? { cutoffFrom: null, cutoffTo: null } : { cutoffFrom: cutFrom, cutoffTo: cutTo });
+      toast.success(`Cutoff dates ${reset ? "reset to the calendar month" : "saved"}. Click Process Payroll to update working days and LOP.`);
+      setCutOpen(false); await load(month);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+    finally { setBusy(null); }
+  }
+  const fmtD = (d: string) => `${d.slice(8, 10)} ${MON[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 
   async function addStop() {
     if (!stopCode) return;
@@ -234,7 +249,15 @@ export default function PayrollOverviewPage() {
       <section className="rounded-xl p-space-md flex flex-col md:flex-row md:items-center md:justify-between gap-3" style={{ background: "#fff7ed" }}>
         <div>
           <div className="font-headline-sm text-headline-sm font-bold text-on-surface">{FULL[mm - 1]} {y}</div>
-          <div className="text-sm italic text-on-surface-variant">Cutoff from 01 {MON[mm - 1]} {y} to {lastDay} {MON[mm - 1]} {y}</div>
+          <div className="text-sm italic text-on-surface-variant flex items-center gap-2">
+            {s?.cutoff ? <>Cutoff from {fmtD(s.cutoff.from)} to {fmtD(s.cutoff.to)}</> : <>Cutoff from 01 {MON[mm - 1]} {y} to {lastDay} {MON[mm - 1]} {y}</>}
+            {s?.cutoff?.custom && <span className="not-italic text-[11px] font-semibold px-1.5 py-0.5 rounded" style={{ background: "#ffedd5", color: "#9a3412" }}>edited</span>}
+            {!locked && !s?.inputsLocked && (
+              <button type="button" title="Edit cutoff dates" onClick={() => { setCutFrom(s?.cutoff?.from ?? `${month}-01`); setCutTo(s?.cutoff?.to ?? `${month}-${String(lastDay).padStart(2, "0")}`); setCutOpen(true); }} className="not-italic" style={{ color: "#ea580c" }}>
+                <span className="material-symbols-outlined text-[18px]">edit</span>
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold px-3 py-1 rounded-full" style={locked ? { background: "#dcfce7", color: "#166534" } : data?.rows ? { background: "#ffedd5", color: "#9a3412" } : { background: "#f1f5f9", color: "#475569" }}>
@@ -317,6 +340,27 @@ export default function PayrollOverviewPage() {
       )}
 
       <TestDataBox month={month} onChanged={() => void load(month)} />
+
+      {cutOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setCutOpen(false)}>
+          <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 flex flex-col gap-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold">Cutoff dates · {FULL[mm - 1]} {y}</h3>
+            <p className="text-sm text-on-surface-variant">Attendance and LOP (absent days, Loss of Pay leave) are counted between these dates, and working days = days in this period minus Sundays and holidays. Example: 30 Oct to 29 Nov for November.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">From</span>
+                <input type="date" value={cutFrom} onChange={(e) => setCutFrom(e.target.value)} className="h-10 px-3 rounded-lg bg-surface-container-low text-sm" /></label>
+              <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">To</span>
+                <input type="date" value={cutTo} min={cutFrom} onChange={(e) => setCutTo(e.target.value)} className="h-10 px-3 rounded-lg bg-surface-container-low text-sm" /></label>
+            </div>
+            {cutFrom && cutTo && cutTo >= cutFrom && <div className="text-sm text-on-surface-variant">{Math.round((new Date(cutTo).getTime() - new Date(cutFrom).getTime()) / 86400000) + 1} day(s)</div>}
+            <div className="flex justify-end gap-2">
+              {s?.cutoff?.custom && <button type="button" disabled={busy === "cutoff"} onClick={() => void saveCutoff(true)} className="h-10 px-4 rounded-lg bg-surface-container-low">Reset to calendar month</button>}
+              <button type="button" onClick={() => setCutOpen(false)} className="h-10 px-4 rounded-lg bg-surface-container-low">Cancel</button>
+              <button type="button" disabled={busy === "cutoff"} onClick={() => void saveCutoff()} className="h-10 px-4 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-semibold disabled:opacity-50">{busy === "cutoff" ? "Saving…" : "Save"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {stopOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setStopOpen(false)}>

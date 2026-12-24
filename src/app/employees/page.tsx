@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, type Employee } from "@/lib/api-client";
+import { TeamStack, type TeamMember } from "@/components/TeamStack";
 
 const DESIGNATION_TO_ROLE: Record<string, string> = {
   "Medical Representative": "MR",
@@ -227,6 +228,18 @@ export default function EmployeesPage() {
   }, [employees, replaceAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byCode = useMemo(() => new Map(employees.map((e) => [s(e.employeeCode), e])), [employees]);
+  // Team column (test): each person's DIRECT team = active employees whose reporting manager is them.
+  const teamOf = useMemo(() => {
+    const m = new Map<string, TeamMember[]>();
+    for (const e of employees) {
+      if (e.status !== "ACTIVE" || e.codePending) continue;
+      const mgr = s(e.reportingManager).toUpperCase();
+      if (!mgr || mgr === s(e.employeeCode).toUpperCase()) continue;
+      m.set(mgr, [...(m.get(mgr) || []), { employeeCode: s(e.employeeCode), name: s(e.name), designation: s(e.designation) }]);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name));
+    return m;
+  }, [employees]);
   const hqState = useMemo(() => {
     const m = new Map<string, string>();
     for (const r of hqMaster) if (r.headquartersName && r.state) m.set(lc(r.headquartersName), s(r.state));
@@ -686,7 +699,7 @@ export default function EmployeesPage() {
           <table className="w-full text-left text-on-surface">
             <thead className="bg-surface-container-low/70 text-on-surface-variant font-label-xs-caps text-label-xs-caps uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md">
               <tr>
-                {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Mobile", "Employee Status", "Status"].map((h, i) => (
+                {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Team", "Mobile", "Employee Status", "Status"].map((h, i) => (
                   <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">{h}</th>
                 ))}
                 <th className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap" scope="col">Actions</th>
@@ -694,9 +707,9 @@ export default function EmployeesPage() {
             </thead>
             <tbody className="divide-y-0 text-body-md font-body-md">
               {loading && employees.length === 0 ? (
-                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">Loading employees...</td></tr>
+                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">Loading employees...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No employees found.</td></tr>
+                <tr><td colSpan={11} className="px-6 py-8 text-center text-on-surface-variant">No employees found.</td></tr>
               ) : (
                 rows.map((emp) => (
                   <tr key={emp.id || s(emp.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors group border-b border-surface-container-high last:border-b-0">
@@ -728,6 +741,7 @@ export default function EmployeesPage() {
                     </td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.territory) || "—"}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{managerName(emp.reportingManager)}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm"><TeamStack members={teamOf.get(s(emp.employeeCode).toUpperCase()) || []} /></td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.phone) || "—"}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{emp.employmentStatus ? labelOf(EMPLOYMENT_STATUS, s(emp.employmentStatus)) : "—"}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap">

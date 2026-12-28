@@ -40,11 +40,12 @@ export default function DcrEditPage() {
     setLoading(true);
     try {
       const r = await apiClient.hrDcrs({ employeeCode: code || undefined, month: `${year}-${String(month).padStart(2, "0")}` });
-      setRows((r.data as Dcr[]).sort((a, b) => d10(b.visitDate).localeCompare(d10(a.visitDate))));
+      // only DCRs the reporting manager APPROVED
+      setRows((r.data as Dcr[]).filter((x) => s(x.status).toUpperCase() === "APPROVED").sort((a, b) => d10(b.visitDate).localeCompare(d10(a.visitDate))));
     } catch (e) { toast.error(errMsg(e, "Failed to load DCRs")); setRows([]); }
     finally { setLoading(false); }
   }
-  const list = useMemo(() => (rows ?? []).filter((r) => matches(q, r.employeeCodeName, r.employeeCode, doctorOf(r), r.hospitalClinic, r.workType, r.status)), [rows, q]);
+  const list = useMemo(() => (rows ?? []).filter((r) => matches(q, r.employeeCodeName, r.employeeCode, doctorOf(r), r.hospitalClinic, r.workType)), [rows, q]);
 
   async function save() {
     if (!edit || !draft) return;
@@ -63,18 +64,13 @@ export default function DcrEditPage() {
   }
 
   const years = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 3 + i);
-  const statusPill = (st: string) => {
-    const u = st.toUpperCase();
-    const [bg, fg] = u === "APPROVED" ? ["#dcfce7", "#166534"] : u === "REJECTED" ? ["#fee2e2", "#991b1b"] : u === "SUBMITTED" ? ["#dbeafe", "#1e40af"] : ["#f1f5f9", "#475569"];
-    return <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: bg, color: fg }}>{st || "—"}</span>;
-  };
 
   return (
     <div className="flex flex-col w-full font-body-md text-on-surface gap-space-md">
       <section>
         <span className="font-label-xs-caps text-label-xs-caps text-primary uppercase tracking-wider">Options · Update / Delete</span>
         <h1 className="font-headline-lg text-headline-lg tracking-tight">DCR Edit</h1>
-        <p className="text-on-surface-variant mt-0.5">Find a DCR and correct it. The change is saved on the real DCR, and the rep and their manager are told what changed.</p>
+        <p className="text-on-surface-variant mt-0.5">Only DCRs the reporting manager has approved are shown here. Correct one and the change is saved on the real DCR; the rep and their manager are told what changed.</p>
       </section>
       <OptionsNav />
 
@@ -89,14 +85,14 @@ export default function DcrEditPage() {
         <section className={`${cls.card} overflow-hidden`}>
           <div className="flex flex-wrap items-center justify-between gap-3 p-space-md border-b border-surface-container-high">
             <SearchBox value={q} onChange={setQ} placeholder="Search name, doctor, hospital…" />
-            <div className="text-sm text-on-surface-variant">{rows.length} DCR(s){rows.length >= 200 ? " (first 200 - pick a field force to narrow)" : ""}</div>
+            <div className="text-sm text-on-surface-variant">{rows.length} approved DCR(s){rows.length >= 200 ? " (first 200 - pick a field force to narrow)" : ""}</div>
           </div>
-          {list.length === 0 ? <Empty text="No Records Found" /> : (
+          {list.length === 0 ? <Empty text="No approved DCR found" /> : (
             <div className="overflow-auto max-h-[65vh]">
               <table className="w-full text-left">
                 <thead className={cls.thead}><tr>
                   <th className={cls.th}>Field Force</th><th className={cls.th}>DCR Date</th><th className={cls.th}>Doctor</th><th className={cls.th}>Hospital / Clinic</th>
-                  <th className={cls.th}>Work Type</th><th className={cls.th}>Status</th><th className={cls.th}></th>
+                  <th className={cls.th}>Work Type</th><th className={cls.th}></th>
                 </tr></thead>
                 <tbody>
                   {list.map((r) => (
@@ -106,7 +102,6 @@ export default function DcrEditPage() {
                       <td className={cls.td}>{doctorOf(r) || "—"}</td>
                       <td className={cls.td}>{s(r.hospitalClinic) || "—"}</td>
                       <td className={cls.td}>{s(r.workType) || "Field Work"}</td>
-                      <td className={cls.td}>{statusPill(s(r.status))}</td>
                       <td className={cls.td}><button type="button" onClick={() => { setEdit(r); setDraft(toDraft(r)); }} className="flex items-center gap-1 text-sm font-semibold" style={{ color: "#ea580c" }}><span className="material-symbols-outlined text-[16px]">edit</span>Edit</button></td>
                     </tr>
                   ))}

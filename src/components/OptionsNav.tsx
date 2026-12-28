@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 const ITEMS = [
   { href: "/options/dcr-edit", label: "DCR Edit", icon: "edit_note" },
   { href: "/options/leave-cancellation", label: "Leave Cancellation (After Approval)", icon: "event_busy" },
+  { href: "/options/change-code", label: "Change Employee Code", icon: "badge" },
 ];
 
 export function OptionsNav() {

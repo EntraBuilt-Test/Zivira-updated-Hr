@@ -7,6 +7,7 @@ import { OptionsNav } from "@/components/OptionsNav";
 const TOOLS = [
   { href: "/options/dcr-edit", title: "DCR Edit", icon: "edit_note", text: "Find a field rep's DCR by month and correct it (date, work type, hospital, notes, times, follow-up). The rep and their manager are told what changed." },
   { href: "/options/leave-cancellation", title: "Leave Cancellation (After Approval)", icon: "event_busy", text: "Cancel leave that the reporting manager already approved. The leave becomes Cancelled everywhere, with the reason, and stops counting in balance and payroll." },
+  { href: "/options/change-code", title: "Change Employee Code", icon: "badge", text: "Correct a wrong employee code. The login, team and every record of the employee move to the new code. Check first, then change." },
 ];
 
 export default function OptionsPage() {

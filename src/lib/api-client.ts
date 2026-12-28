@@ -645,6 +645,8 @@ export const apiClient = {
   },
   hrUpdateDcr: (id: string, input: Record<string, unknown>) =>
     request<Record<string, unknown>>(`/company/dcrs/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  changeEmployeeCode: (employeeCode: string, newCode: string, dryRun: boolean) =>
+    request<{ employee: { name: string; oldCode: string; newCode: string }; dryRun: boolean; total: number; counts: { collection: string; field: string; records: number }[] }>(`/company/employees/${encodeURIComponent(employeeCode)}/change-code`, { method: "POST", body: JSON.stringify({ newCode, dryRun }) }),
   leaveCancellationRows: () => request<({ id: string } & Record<string, unknown>)[]>("/company/masters/leaveCancellation"),
   cancelLeaveRow: (id: string, reason: string) =>
     request<Record<string, unknown>>(`/company/masters/leaveCancellation/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ status: "Cancelled", reason }) }),

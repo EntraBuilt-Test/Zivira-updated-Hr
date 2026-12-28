@@ -638,6 +638,16 @@ export const apiClient = {
     request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}`, { method: "PUT", body: JSON.stringify(input) }),
   settleFfs: (employeeCode: string, settle: boolean) =>
     request<FfsRecord>(`/company/payroll/ffs/${encodeURIComponent(employeeCode)}/settle`, { method: "POST", body: JSON.stringify({ settle }) }),
+  // Dec 2026 -- HR Options (Update / Delete), same backend as Admin > Options > Update/Delete
+  hrDcrs: (params: { employeeCode?: string; month?: string } = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
+    return request<Record<string, unknown>[]>(`/company/dcrs${qs ? `?${qs}` : ""}`);
+  },
+  hrUpdateDcr: (id: string, input: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/company/dcrs/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
+  leaveCancellationRows: () => request<({ id: string } & Record<string, unknown>)[]>("/company/masters/leaveCancellation"),
+  cancelLeaveRow: (id: string, reason: string) =>
+    request<Record<string, unknown>>(`/company/masters/leaveCancellation/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ status: "Cancelled", reason }) }),
   // TEMPORARY payroll testing
   testAttendance: (month: string) => request<{ month: string; batch: string; people: (PayrollPersonBase & { days: number; absent: number; leave: number })[] }>(`/company/payroll/test-attendance?month=${month}`),
   createTestAttendance: (month: string) => request<{ month: string; people: string[]; rows: number; refreshedDraftRows: number }>("/company/payroll/test-attendance", { method: "POST", body: JSON.stringify({ month }) }),

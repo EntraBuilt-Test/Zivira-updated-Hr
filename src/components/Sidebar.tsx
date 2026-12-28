@@ -106,6 +106,10 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
           <span className="text-xl">🪪</span>
           {!isCollapsed && <span className="ml-3">Personal Information</span>}
         </Link>
+        <Link href="/options" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Options (DCR Edit, Leave Cancellation)">
+          <span className="text-xl">🛠️</span>
+          {!isCollapsed && <span className="ml-3">Options</span>}
+        </Link>
         {/* NEW MENUS END */}
         <div className="pt-4 mt-4 border-t border-gray-200 dark:border-gray-800">
           <Link href="/payroll" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-gray-900 dark:text-white font-medium ${isCollapsed ? 'justify-center' : ''}`} title="Payroll">

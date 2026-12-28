@@ -7,6 +7,8 @@
 //  * Unassigned panel: active employees with no manager and no team.
 //  * HR edits: Assign Manager (also drag a person onto a card), Mass Transfer,
 //    add / remove VACANT posts. Bulk changes: Bulk Upload > Reporting Managers.
+//  * People (and vacant posts) can sit UNDER a vacant post. They really report to the post's manager
+//    (the next manager up) until HR clicks Fill on the post; then they report to the new person.
 //  * Headcount tab: Region x Division x BE / ABM / RBM - Present (live), Vacant, Allocated.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,7 +57,10 @@ const shortDesig = (d: string) => {
   return d;
 };
 
-type Node = { code: string; e: Employee; children: Node[]; vacancies: OrgVacancy[]; size: number };
+type Node = { code: string; e: Employee; children: Node[]; vacancies: VNode[]; size: number };
+// a VACANT post with the people / vacant posts under it; people = everyone below it
+type VNode = { key: string; v: OrgVacancy; members: Node[]; subs: VNode[]; people: number };
+const vkey = (id: string) => `v:${id}`;
 
 // ---------- small searchable picker ----------
 function Picker({ options, value, onChange, placeholder }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; placeholder?: string }) {
@@ -158,7 +163,9 @@ export default function OrganogramPage() {
   const [busy, setBusy] = useState(false);
   const [assign, setAssign] = useState<{ emp: string; mgr: string } | null>(null);
   const [transfer, setTransfer] = useState<{ from: string; to: string } | null>(null);
-  const [vacForm, setVacForm] = useState<{ id?: string; designation: string; division: string; hq: string; managerCode: string } | null>(null);
+  const [vacForm, setVacForm] = useState<{ id?: string; designation: string; division: string; hq: string; managerCode: string; parentVacancyId: string } | null>(null);
+  const [membersForm, setMembersForm] = useState<{ v: OrgVacancy; codes: Set<string>; q: string } | null>(null);
+  const [fillForm, setFillForm] = useState<{ v: OrgVacancy; code: string } | null>(null);
   const [menu, setMenu] = useState<{ code: string; x: number; y: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -178,37 +185,72 @@ export default function OrganogramPage() {
   }, [menu]);
 
   const byCode = useMemo(() => new Map(emps.map((e) => [s(e.employeeCode).toUpperCase(), e])), [emps]);
+  const vacById = useMemo(() => new Map(vacs.map((v) => [v.id, v])), [vacs]);
+  // the vacant post a person sits under (only while they still report to that post's manager)
+  const postOf = useCallback((e: Employee): OrgVacancy | null => {
+    const id = s(e.vacantPostId); const v = id ? vacById.get(id) : undefined;
+    return v && s(v.managerCode).toUpperCase() === s(e.reportingManager).toUpperCase() ? v : null;
+  }, [vacById]);
+  // the vacant post another vacant post sits under (same manager)
+  const parentOf = useCallback((v: OrgVacancy): OrgVacancy | null => {
+    const p = v.parentVacancyId ? vacById.get(v.parentVacancyId) : undefined;
+    return p && p.id !== v.id && s(p.managerCode).toUpperCase() === s(v.managerCode).toUpperCase() ? p : null;
+  }, [vacById]);
+  // everyone who reports to a manager (also those drawn under a vacant post) - for counts and transfers
+  const allReportsOf = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const e of emps) { const mg = s(e.reportingManager).toUpperCase(); if (mg) m.set(mg, (m.get(mg) || 0) + 1); }
+    return m;
+  }, [emps]);
   const reportsOf = useMemo(() => {
     const m = new Map<string, Employee[]>();
     for (const e of emps) {
       const mg = s(e.reportingManager).toUpperCase();
+      if (postOf(e)) continue;   // drawn under the vacant post instead
       if (mg && byCode.has(mg) && mg !== s(e.employeeCode).toUpperCase()) m.set(mg, [...(m.get(mg) || []), e]);
     }
     for (const [k, v] of m) m.set(k, v.sort((a, b) => s(a.name).localeCompare(s(b.name))));
     return m;
-  }, [emps, byCode]);
+  }, [emps, byCode, postOf]);
+  const membersOf = useMemo(() => {
+    const m = new Map<string, Employee[]>();
+    for (const e of emps) { const v = postOf(e); if (v) m.set(v.id, [...(m.get(v.id) || []), e]); }
+    for (const [k, v] of m) m.set(k, v.sort((a, b) => s(a.name).localeCompare(s(b.name))));
+    return m;
+  }, [emps, postOf]);
   const vacsOf = useMemo(() => {
     const m = new Map<string, OrgVacancy[]>();
-    for (const v of vacs) { const k = s(v.managerCode).toUpperCase(); m.set(k, [...(m.get(k) || []), v]); }
+    for (const v of vacs) { if (parentOf(v)) continue; const k = s(v.managerCode).toUpperCase(); m.set(k, [...(m.get(k) || []), v]); }
     return m;
-  }, [vacs]);
+  }, [vacs, parentOf]);
+  const subVacsOf = useMemo(() => {
+    const m = new Map<string, OrgVacancy[]>();
+    for (const v of vacs) { const p = parentOf(v); if (p) m.set(p.id, [...(m.get(p.id) || []), v]); }
+    return m;
+  }, [vacs, parentOf]);
 
   // full tree (guards against loops)
   const roots = useMemo(() => {
+    const buildVac = (v: OrgVacancy, seen: Set<string>, depth: number): VNode => {
+      const members = depth > 10 ? [] : (membersOf.get(v.id) || []).filter((k) => !seen.has(s(k.employeeCode).toUpperCase())).map((k) => build(k, seen));
+      const subs = depth > 10 ? [] : (subVacsOf.get(v.id) || []).map((x) => buildVac(x, seen, depth + 1));
+      return { key: vkey(v.id), v, members, subs, people: members.reduce((n, c) => n + 1 + c.size, 0) + subs.reduce((n, c) => n + c.people, 0) };
+    };
     const build = (e: Employee, seen: Set<string>): Node => {
       const code = s(e.employeeCode).toUpperCase();
       const kids = (reportsOf.get(code) || []).filter((k) => !seen.has(s(k.employeeCode).toUpperCase()));
       const next = new Set(seen); next.add(code);
       const children = kids.map((k) => build(k, next));
-      return { code, e, children, vacancies: vacsOf.get(code) || [], size: children.reduce((n, c) => n + 1 + c.size, 0) };
+      const vacancies = (vacsOf.get(code) || []).map((v) => buildVac(v, next, 0));
+      return { code, e, children, vacancies, size: children.reduce((n, c) => n + 1 + c.size, 0) + vacancies.reduce((n, c) => n + c.people, 0) };
     };
     const tops = emps.filter((e) => { const mg = s(e.reportingManager).toUpperCase(); return (!mg || !byCode.has(mg)) && (reportsOf.get(s(e.employeeCode).toUpperCase())?.length || vacsOf.get(s(e.employeeCode).toUpperCase())?.length); });
     return tops.map((t) => build(t, new Set())).sort((a, b) => b.size - a.size);
-  }, [emps, byCode, reportsOf, vacsOf]);
+  }, [emps, byCode, reportsOf, vacsOf, membersOf, subVacsOf]);
   const unassigned = useMemo(() => emps.filter((e) => {
     const mg = s(e.reportingManager).toUpperCase(); const code = s(e.employeeCode).toUpperCase();
-    return (!mg || !byCode.has(mg)) && !reportsOf.get(code)?.length && !vacsOf.get(code)?.length;
-  }).sort((a, b) => s(a.name).localeCompare(s(b.name))), [emps, byCode, reportsOf, vacsOf]);
+    return (!mg || !byCode.has(mg)) && !allReportsOf.get(code) && !vacsOf.get(code)?.length;
+  }).sort((a, b) => s(a.name).localeCompare(s(b.name))), [emps, byCode, allReportsOf, vacsOf]);
 
   // open the first two levels by default
   useEffect(() => {
@@ -219,11 +261,18 @@ export default function OrganogramPage() {
 
   const divisions = useMemo(() => Array.from(new Set(emps.map((e) => tc(s(e.division).trim())).filter(Boolean))).sort(), [emps]);
   const matchesDiv = (e: Employee) => division === "ALL" || lc(e.division) === lc(division);
-  const keep = useCallback((n: Node): boolean => matchesDiv(n.e) || n.children.some(keep) || n.vacancies.some((v) => division === "ALL" || lc(v.division) === lc(division)), [division]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keepVac = useCallback((x: VNode): boolean => division === "ALL" || lc(x.v.division) === lc(division) || x.members.some((m) => keepRef.current(m)) || x.subs.some((y) => keepVac(y)), [division]);
+  const keep = useCallback((n: Node): boolean => matchesDiv(n.e) || n.children.some(keep) || n.vacancies.some(keepVac), [division, keepVac]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keepRef = useRef(keep); keepRef.current = keep;
 
+  // cards to open so `code` is visible: its managers, and any vacant posts it (or a manager) sits under
   const pathTo = (code: string): string[] => {
     const path: string[] = []; let cur = byCode.get(code); let guard = 0;
-    while (cur && guard < 60) { const mg = s(cur.reportingManager).toUpperCase(); if (!mg || !byCode.has(mg)) break; path.push(mg); cur = byCode.get(mg); guard++; }
+    while (cur && guard < 60) {
+      let post = postOf(cur); let g2 = 0;
+      while (post && g2 < 10) { path.push(vkey(post.id)); post = parentOf(post); g2++; }
+      const mg = s(cur.reportingManager).toUpperCase(); if (!mg || !byCode.has(mg)) break; path.push(mg); cur = byCode.get(mg); guard++;
+    }
     return path;
   };
   function focus(code: string) {
@@ -278,14 +327,35 @@ export default function OrganogramPage() {
     if (!vacForm?.designation.trim()) return setError("Enter the designation (e.g. BE, ABM).");
     setBusy(true); setError("");
     try {
-      const body = { designation: vacForm.designation.trim(), division: vacForm.division, hq: vacForm.hq.trim(), managerCode: vacForm.managerCode || null };
+      const body = { designation: vacForm.designation.trim(), division: vacForm.division, hq: vacForm.hq.trim(), managerCode: vacForm.managerCode || null, parentVacancyId: vacForm.parentVacancyId || null };
       if (vacForm.id) await apiClient.updateVacancy(vacForm.id, body); else await apiClient.addVacancy(body);
       setNotice(vacForm.id ? "Vacant post updated." : "Vacant post added."); setVacForm(null); await load();
     } catch (err) { setError(err instanceof Error ? err.message : "Unable to save the vacant post"); }
     finally { setBusy(false); }
   }
+  async function saveMembers() {
+    if (!membersForm) return;
+    setBusy(true); setError("");
+    try {
+      const r = await apiClient.setVacancyMembers(membersForm.v.id, Array.from(membersForm.codes));
+      setNotice(`${r.data.members} person(s) now shown under the vacant ${membersForm.v.designation}${membersForm.v.hq ? ` (${membersForm.v.hq})` : ""} post.`);
+      setOpen((o) => new Set(o).add(vkey(membersForm.v.id))); setMembersForm(null); await load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to save"); }
+    finally { setBusy(false); }
+  }
+  async function fillVacancy() {
+    if (!fillForm?.code) return setError("Choose the person who joins this post.");
+    setBusy(true); setError("");
+    try {
+      const r = await apiClient.fillVacancy(fillForm.v.id, fillForm.code);
+      setNotice(`${r.data.name} now holds the ${fillForm.v.designation}${fillForm.v.hq ? ` (${fillForm.v.hq})` : ""} post. ${r.data.moved} person(s)${r.data.postsMoved ? ` and ${r.data.postsMoved} vacant post(s)` : ""} now report to them.`);
+      setFillForm(null); await load(); focus(r.data.employeeCode);
+    } catch (err) { setError(err instanceof Error ? err.message : "Unable to fill the post"); }
+    finally { setBusy(false); }
+  }
   async function removeVacancy(v: OrgVacancy) {
-    if (!window.confirm(`Remove the vacant ${v.designation} post${v.hq ? ` (${v.hq})` : ""}?`)) return;
+    const n = (membersOf.get(v.id)?.length || 0);
+    if (!window.confirm(`Remove the vacant ${v.designation} post${v.hq ? ` (${v.hq})` : ""}?${n ? ` The ${n} person(s) under it stay with their manager.` : ""}`)) return;
     setBusy(true);
     try { await apiClient.deleteVacancy(v.id); setNotice("Vacant post removed."); await load(); }
     catch (err) { setError(err instanceof Error ? err.message : "Unable to remove"); }
@@ -321,7 +391,7 @@ export default function OrganogramPage() {
     ws["!cols"] = [{ wch: 13 }, { wch: 34 }, { wch: 13 }, { wch: 34 }, { wch: 15 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sheet0");
-    const vrows = vacs.map((v) => ({ Post: "VACANT", Designation: v.designation, Division: v.division, HQ: v.hq, "Manager No": v.managerCode ?? "", "Manager Name": byCode.get(s(v.managerCode).toUpperCase())?.name ?? "" }));
+    const vrows = vacs.map((v) => ({ Post: "VACANT", Designation: v.designation, Division: v.division, HQ: v.hq, "Manager No": v.managerCode ?? "", "Manager Name": byCode.get(s(v.managerCode).toUpperCase())?.name ?? "", "Under vacant post": parentOf(v) ? `${parentOf(v)!.designation} ${parentOf(v)!.hq}` : "", "People under it": (membersOf.get(v.id) || []).map((e) => `${e.name} (${e.employeeCode})`).join(", ") }));
     if (vrows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vrows), "Vacant posts");
     const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "_");
     XLSX.writeFile(wb, `Org_Chart_Report_-_${stamp}.xlsx`);
@@ -361,7 +431,9 @@ export default function OrganogramPage() {
       </div>
     );
   };
-  const VacCard = ({ v }: { v: OrgVacancy }) => (
+  const VacCard = ({ x }: { x: VNode }) => {
+    const v = x.v; const isOpen = open.has(x.key); const direct = x.members.length + x.subs.length;
+    return (
     <div data-card className="relative rounded-lg text-left" style={{ width: 196, border: "1.5px dashed #94a3b8", background: "#f8fafc", opacity: division === "ALL" || lc(v.division) === lc(division) ? 1 : 0.45 }}>
       <div className="flex items-start gap-2 p-2">
         <div className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 text-xs font-bold shrink-0 border border-dashed border-gray-400">?</div>
@@ -370,25 +442,52 @@ export default function OrganogramPage() {
           <div className="text-[10.5px] text-gray-600 truncate">{v.designation}{v.division ? ` · ${v.division}` : ""}</div>
           <div className="text-[10px] text-gray-400 truncate">{v.hq || "—"}</div>
         </div>
-        <div className="oc-noprint flex flex-col gap-0.5">
-          <button type="button" className="text-[10px] text-gray-500 hover:text-orange-600" onClick={() => setVacForm({ id: v.id, designation: v.designation, division: v.division, hq: v.hq, managerCode: s(v.managerCode) })}>Edit</button>
+        <div className="oc-noprint flex flex-col gap-0.5 items-end">
+          <button type="button" className="text-[10px] font-semibold hover:underline" style={{ color: ORANGE }} title="Someone joined this post" onClick={() => setFillForm({ v, code: "" })}>Fill</button>
+          <button type="button" className="text-[10px] text-gray-500 hover:text-orange-600" title="Choose who sits under this post" onClick={() => setMembersForm({ v, q: "", codes: new Set((membersOf.get(v.id) || []).map((e) => s(e.employeeCode).toUpperCase())) })}>People</button>
+          <button type="button" className="text-[10px] text-gray-500 hover:text-orange-600" onClick={() => setVacForm({ id: v.id, designation: v.designation, division: v.division, hq: v.hq, managerCode: s(v.managerCode), parentVacancyId: s(v.parentVacancyId) })}>Edit</button>
           <button type="button" className="text-[10px] text-gray-500 hover:text-red-600" onClick={() => void removeVacancy(v)}>Remove</button>
         </div>
       </div>
+      {direct > 0 && (
+        <button type="button" onClick={() => setOpen((o) => { const y = new Set(o); if (y.has(x.key)) y.delete(x.key); else y.add(x.key); return y; })}
+          className="absolute left-1/2 -translate-x-1/2 -bottom-3 z-10 text-[10px] font-bold px-2 rounded-full border bg-white" style={{ borderColor: "#cbd5e1", color: isOpen ? ORANGE : "#475569" }}
+          title={isOpen ? "Hide" : "Show who is under this post"}>
+          {isOpen ? "−" : "+"} {x.people + x.subs.length}
+        </button>
+      )}
+      {direct > 0 && <div className="text-[9.5px] text-gray-500 px-2 pb-2 -mt-1">Reports to {byCode.get(s(v.managerCode).toUpperCase())?.name ?? "—"} till filled</div>}
     </div>
-  );
+    );
+  };
+  const VacBranch = ({ x }: { x: VNode }): React.ReactElement | null => {
+    if (!keepVac(x)) return null;
+    const isOpen = open.has(x.key);
+    const kids = x.members.filter(keep); const subs = x.subs.filter(keepVac);
+    return (
+      <li>
+        <VacCard x={x} />
+        {isOpen && (kids.length > 0 || subs.length > 0) && (
+          <ul>
+            {kids.map((c) => <Branch key={c.code} n={c} />)}
+            {subs.map((y) => <VacBranch key={y.key} x={y} />)}
+          </ul>
+        )}
+      </li>
+    );
+  };
   const Branch = ({ n }: { n: Node }): React.ReactElement | null => {
     if (!keep(n)) return null;
     const isOpen = open.has(n.code);
     const kids = n.children.filter(keep);
-    const vs = n.vacancies.filter((v) => division === "ALL" || lc(v.division) === lc(division));
+    const vs = n.vacancies.filter(keepVac);
     return (
       <li>
         <Card n={n} />
         {isOpen && (kids.length > 0 || vs.length > 0) && (
           <ul>
             {kids.map((c) => <Branch key={c.code} n={c} />)}
-            {vs.map((v) => <li key={v.id}><VacCard v={v} /></li>)}
+            {vs.map((x) => <VacBranch key={x.key} x={x} />)}
           </ul>
         )}
       </li>
@@ -423,7 +522,7 @@ export default function OrganogramPage() {
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${btn} text-white`} style={{ background: ORANGE }} onClick={() => setAssign({ emp: "", mgr: "" })}>Assign Manager</button>
           <button type="button" className={`${btn} border border-gray-300 text-gray-700 bg-white`} onClick={() => setTransfer({ from: "", to: "" })}>Mass Transfer</button>
-          <button type="button" className={`${btn} border border-gray-300 text-gray-700 bg-white`} onClick={() => setVacForm({ designation: "BE", division: "", hq: "", managerCode: "" })}>+ Vacant Post</button>
+          <button type="button" className={`${btn} border border-gray-300 text-gray-700 bg-white`} onClick={() => setVacForm({ designation: "BE", division: "", hq: "", managerCode: "", parentVacancyId: "" })}>+ Vacant Post</button>
           <Link href="/employees/bulk-upload" className={`${btn} border border-gray-300 text-gray-700 bg-white inline-flex items-center`}>Upload</Link>
         </div>
       </div>
@@ -466,7 +565,7 @@ export default function OrganogramPage() {
                 <button type="button" title="Zoom in" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))} className="h-10 w-9 text-lg">+</button>
               </div>
               <button type="button" onClick={fit} className="h-10 px-3 rounded-md border border-gray-300 text-sm">Fit</button>
-              <button type="button" onClick={() => { const all = new Set<string>(); const walk = (n: Node) => { all.add(n.code); n.children.forEach(walk); }; roots.forEach(walk); setOpen(all); }} className="h-10 px-3 rounded-md border border-gray-300 text-sm">Expand all</button>
+              <button type="button" onClick={() => { const all = new Set<string>(); const walkV = (x: VNode): void => { all.add(x.key); x.members.forEach(walk); x.subs.forEach(walkV); }; const walk = (n: Node): void => { all.add(n.code); n.children.forEach(walk); n.vacancies.forEach(walkV); }; roots.forEach(walk); setOpen(all); }} className="h-10 px-3 rounded-md border border-gray-300 text-sm">Expand all</button>
               <button type="button" onClick={() => setOpen(new Set(roots.map((r) => r.code)))} className="h-10 px-3 rounded-md border border-gray-300 text-sm">Collapse</button>
               <div className="ml-auto flex gap-2">
                 <button type="button" onClick={() => void exportExcel()} className="h-10 px-3 rounded-md text-sm font-semibold text-white" style={{ background: "#2563eb" }}>Export Excel</button>
@@ -556,13 +655,13 @@ export default function OrganogramPage() {
       {menu && (() => {
         const e = byCode.get(menu.code); if (!e) return null;
         const item = "block w-full text-left px-4 py-2 text-[13px] hover:bg-gray-100";
-        const hasTeam = (reportsOf.get(menu.code)?.length || 0) + (vacsOf.get(menu.code)?.length || 0) > 0;
+        const hasTeam = (allReportsOf.get(menu.code) || 0) + (vacsOf.get(menu.code)?.length || 0) > 0;
         return (
           <div data-oc-menu className="bg-white border border-gray-200" style={{ position: "fixed", left: menu.x - 200, top: menu.y, width: 210, zIndex: 100, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.1)", padding: "6px 0" }}>
             <Link href={`/employees/${e.employeeCode}`} className={item} onClick={() => setMenu(null)}>View profile</Link>
             <button type="button" className={item} onClick={() => { setMenu(null); setAssign({ emp: menu.code, mgr: s(e.reportingManager).toUpperCase() }); }}>Change manager</button>
             {hasTeam && <button type="button" className={item} onClick={() => { setMenu(null); setTransfer({ from: menu.code, to: "" }); }}>Move whole team…</button>}
-            <button type="button" className={item} onClick={() => { setMenu(null); setVacForm({ designation: "BE", division: tc(s(e.division)), hq: "", managerCode: menu.code }); }}>Add vacant post under</button>
+            <button type="button" className={item} onClick={() => { setMenu(null); setVacForm({ designation: "BE", division: tc(s(e.division)), hq: "", managerCode: menu.code, parentVacancyId: "" }); }}>Add vacant post under</button>
           </div>
         );
       })()}
@@ -581,8 +680,8 @@ export default function OrganogramPage() {
       {transfer && (
         <Modal title="Mass Transfer" onClose={() => setTransfer(null)}>
           <p className="text-[12px] text-gray-500">Moves everyone who reports to the first manager (and their vacant posts) to the second manager.</p>
-          <label className="text-sm font-medium text-gray-600">From manager<Picker options={empOptions.filter((o) => (reportsOf.get(o.value)?.length || 0) + (vacsOf.get(o.value)?.length || 0) > 0)} value={transfer.from} onChange={(v) => setTransfer({ ...transfer, from: v })} placeholder="Current manager" /></label>
-          {transfer.from && <p className="text-[12px] text-gray-600">{reportsOf.get(transfer.from)?.length || 0} person(s) and {vacsOf.get(transfer.from)?.length || 0} vacant post(s) will move.</p>}
+          <label className="text-sm font-medium text-gray-600">From manager<Picker options={empOptions.filter((o) => (allReportsOf.get(o.value) || 0) + (vacsOf.get(o.value)?.length || 0) > 0)} value={transfer.from} onChange={(v) => setTransfer({ ...transfer, from: v })} placeholder="Current manager" /></label>
+          {transfer.from && <p className="text-[12px] text-gray-600">{allReportsOf.get(transfer.from) || 0} person(s) and {vacs.filter((v) => s(v.managerCode).toUpperCase() === transfer.from).length} vacant post(s) will move.</p>}
           <label className="text-sm font-medium text-gray-600">To manager<Picker options={empOptions.filter((o) => o.value !== transfer.from)} value={transfer.to} onChange={(v) => setTransfer({ ...transfer, to: v })} placeholder="New manager" /></label>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className={`${btn} border border-gray-300`} onClick={() => setTransfer(null)}>Cancel</button>
@@ -603,13 +702,66 @@ export default function OrganogramPage() {
             </select>
           </label>
           <label className="text-sm font-medium text-gray-600">HQ<input value={vacForm.hq} onChange={(e) => setVacForm({ ...vacForm, hq: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm" placeholder="e.g. Indore" /></label>
-          <label className="text-sm font-medium text-gray-600">Reports to<Picker options={empOptions} value={vacForm.managerCode} onChange={(v) => setVacForm({ ...vacForm, managerCode: v })} placeholder="Manager" /></label>
+          <label className="text-sm font-medium text-gray-600">Reports to<Picker options={empOptions} value={vacForm.managerCode} onChange={(v) => setVacForm({ ...vacForm, managerCode: v, parentVacancyId: "" })} placeholder="Manager" /></label>
+          {(() => {
+            const same = vacs.filter((x) => x.id !== vacForm.id && s(x.managerCode).toUpperCase() === vacForm.managerCode.toUpperCase());
+            if (!vacForm.managerCode || !same.length) return null;
+            return (
+              <label className="text-sm font-medium text-gray-600">Sits under vacant post (optional)
+                <select value={vacForm.parentVacancyId} onChange={(e) => setVacForm({ ...vacForm, parentVacancyId: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+                  <option value="">— No, directly under the manager —</option>
+                  {same.map((x) => <option key={x.id} value={x.id}>VACANT {x.designation}{x.hq ? ` - ${x.hq}` : ""}</option>)}
+                </select>
+              </label>
+            );
+          })()}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" className={`${btn} border border-gray-300`} onClick={() => setVacForm(null)}>Cancel</button>
             <button type="button" disabled={busy} className={`${btn} text-white disabled:opacity-60`} style={{ background: ORANGE }} onClick={() => void saveVacancy()}>{busy ? "Saving..." : "Save"}</button>
           </div>
         </Modal>
       )}
+      {membersForm && (() => {
+        const v = membersForm.v; const mgr = s(v.managerCode).toUpperCase();
+        const choices = emps.filter((e) => s(e.reportingManager).toUpperCase() === mgr && mgr)
+          .filter((e) => { const p = postOf(e); return !p || p.id === v.id; })
+          .filter((e) => !membersForm.q || lc(`${e.name} ${e.employeeCode} ${e.territory}`).includes(lc(membersForm.q)))
+          .sort((a, b) => s(a.name).localeCompare(s(b.name)));
+        const toggle = (c: string) => setMembersForm((f) => { if (!f) return f; const codes = new Set(f.codes); if (codes.has(c)) codes.delete(c); else codes.add(c); return { ...f, codes }; });
+        return (
+          <Modal title={`People under VACANT ${v.designation}${v.hq ? ` - ${v.hq}` : ""}`} onClose={() => setMembersForm(null)}>
+            <p className="text-[12px] text-gray-500">Tick who sits under this vacant post. Until the post is filled they keep reporting to <b>{byCode.get(mgr)?.name ?? (mgr || "—")}</b> (leave, DCR and approvals go there). When someone fills the post, they move under the new person.</p>
+            <input value={membersForm.q} onChange={(e) => setMembersForm({ ...membersForm, q: e.target.value })} placeholder="Search" className="h-9 px-3 rounded-md border border-gray-300 text-sm" />
+            <div className="flex flex-col overflow-y-auto border border-gray-200 rounded-md" style={{ maxHeight: 300 }}>
+              {choices.length === 0 && <p className="text-sm text-gray-400 text-center py-4">Nobody else reports to {byCode.get(mgr)?.name ?? "this manager"}.</p>}
+              {choices.map((e) => { const c = s(e.employeeCode).toUpperCase(); return (
+                <label key={c} className="flex items-center gap-2 px-3 py-1.5 text-[13px] hover:bg-gray-50 cursor-pointer">
+                  <input type="checkbox" checked={membersForm.codes.has(c)} onChange={() => toggle(c)} />
+                  <span className="truncate">{e.name} <span className="text-gray-400">({e.employeeCode}) · {shortDesig(s(e.designation))} · {e.territory}</span></span>
+                </label>
+              ); })}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className={`${btn} border border-gray-300`} onClick={() => setMembersForm(null)}>Cancel</button>
+              <button type="button" disabled={busy} className={`${btn} text-white disabled:opacity-60`} style={{ background: ORANGE }} onClick={() => void saveMembers()}>{busy ? "Saving..." : `Save (${membersForm.codes.size})`}</button>
+            </div>
+          </Modal>
+        );
+      })()}
+      {fillForm && (() => {
+        const v = fillForm.v; const n = membersOf.get(v.id)?.length || 0; const subs = subVacsOf.get(v.id)?.length || 0;
+        return (
+          <Modal title={`Fill VACANT ${v.designation}${v.hq ? ` - ${v.hq}` : ""}`} onClose={() => setFillForm(null)}>
+            <p className="text-[12px] text-gray-500">Choose the person who joined this post (add a new joiner in Employee Directory first). They will report to <b>{byCode.get(s(v.managerCode).toUpperCase())?.name ?? "—"}</b>{n || subs ? <> and the <b>{n} person(s){subs ? ` and ${subs} vacant post(s)` : ""}</b> under this post will report to them</> : null}. The vacant card is removed.</p>
+            <label className="text-sm font-medium text-gray-600">Person<Picker options={empOptions.filter((o) => o.value !== s(v.managerCode).toUpperCase())} value={fillForm.code} onChange={(c) => setFillForm({ ...fillForm, code: c })} placeholder="Select employee" /></label>
+            <p className="text-[11px] text-gray-500">Their designation is not changed here - update it in their profile if needed.</p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" className={`${btn} border border-gray-300`} onClick={() => setFillForm(null)}>Cancel</button>
+              <button type="button" disabled={busy || !fillForm.code} className={`${btn} text-white disabled:opacity-60`} style={{ background: ORANGE }} onClick={() => void fillVacancy()}>{busy ? "Saving..." : "Fill post"}</button>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }

@@ -492,7 +492,7 @@ export type LeaveEntRow = {
   employeeCode: string; name: string; territory: string; designation: string; role: string; joinDate: string | null; reportingManager: string | null;
   eligibility: LeaveQ; eligibilitySet: boolean; taken: LeaveQ; balance: LeaveQ; updatedAt?: string | null;
 };
-export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string };
+export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string; postId?: string; parentVacancyId?: string | null };
 
 export type HrUploadResult = {
   fileName: string; total: number; ok: number; failed: number; inserted: number; updated: number; skipped: number; deactivated: number;
@@ -580,11 +580,17 @@ export const apiClient = {
     request<Employee>(`/company/employees/${encodeURIComponent(employeeCode)}`, { method: "PATCH", body: JSON.stringify({ reportingManager: managerCode ?? "" }) }),
   massTransfer: (fromCode: string, toCode: string) =>
     request<{ moved: number; vacanciesMoved: number }>("/company/org-chart/mass-transfer", { method: "POST", body: JSON.stringify({ fromCode, toCode }) }),
-  addVacancy: (input: { designation: string; division?: string; hq?: string; managerCode?: string | null }) =>
+  addVacancy: (input: { designation: string; division?: string; hq?: string; managerCode?: string | null; parentVacancyId?: string | null }) =>
     request<OrgVacancy>("/company/org-vacancies", { method: "POST", body: JSON.stringify(input) }),
-  updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null }>) =>
+  updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null; parentVacancyId: string | null }>) =>
     request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // People who sit under a VACANT post (they report to the post's manager until it is filled).
+  setVacancyMembers: (id: string, codes: string[]) =>
+    request<{ members: number; changed: number }>(`/company/org-vacancies/${encodeURIComponent(id)}/members`, { method: "PUT", body: JSON.stringify({ codes }) }),
+  // Fill a VACANT post: the person takes it and everyone under it now reports to them.
+  fillVacancy: (id: string, employeeCode: string) =>
+    request<{ employeeCode: string; name: string; moved: number; postsMoved: number }>(`/company/org-vacancies/${encodeURIComponent(id)}/fill`, { method: "POST", body: JSON.stringify({ employeeCode }) }),
   employeeLoginStatus: (employeeCode: string) =>
     request<{ employeeCode: string; username: string; hasLogin: boolean; active: boolean; isStandardPassword: boolean; currentPassword: string | null }>(`/company/employees/${encodeURIComponent(employeeCode)}/login-status`),
   // Change Password (moved from Admin -> Options). Old password must match.

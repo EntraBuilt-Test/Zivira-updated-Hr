@@ -60,10 +60,6 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
           <span className="text-xl">👥</span>
           {!isCollapsed && <span className="ml-3">Employee Directory</span>}
         </Link>
-        <Link href="/exit" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${pathname.startsWith("/exit") ? "bg-orange-50 text-orange-700 dark:bg-gray-800" : ""} ${isCollapsed ? 'justify-center' : ''}`} title="Exit">
-          <span className="text-xl">🚪</span>
-          {!isCollapsed && <span className="ml-3">Exit</span>}
-        </Link>
         <Link href="/organogram" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${pathname.startsWith("/organogram") ? "bg-orange-50 text-orange-700 dark:bg-gray-800" : ""} ${isCollapsed ? 'justify-center' : ''}`} title="Organogram">
           <span className="text-xl">🧭</span>
           {!isCollapsed && <span className="ml-3">Organogram</span>}
@@ -124,6 +120,13 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
             <span className="text-xl">⚙️</span>
             {!isCollapsed && <span className="ml-3">Payroll Settings</span>}
           </Link>
+        </div>
+        {/* Exit - last in the menu (Dec 2026) */}
+        <div className="pt-2 mt-2 border-t border-gray-200 dark:border-gray-800">
+          <Link href="/exit" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${pathname.startsWith("/exit") ? "bg-orange-50 text-orange-700 dark:bg-gray-800" : ""} ${isCollapsed ? 'justify-center' : ''}`} title="Exit">
+          <span className="text-xl">🚪</span>
+          {!isCollapsed && <span className="ml-3">Exit</span>}
+        </Link>
         </div>
       </nav>
       <div className={`p-4 pb-4 border-t border-gray-200 dark:border-gray-800 text-sm flex flex-col gap-4 ${isCollapsed ? 'items-center' : ''}`}>

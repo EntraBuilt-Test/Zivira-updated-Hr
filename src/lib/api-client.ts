@@ -585,6 +585,11 @@ export const apiClient = {
   updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null; parentVacancyId: string | null }>) =>
     request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // Employee Profile tabs (Personal / Job / Pay & Benefits / Statutory)
+  employeeProfile: (employeeCode: string) =>
+    request<{ profile: Record<string, unknown>; updatedAt: string | null; onboarding: Record<string, unknown> }>(`/company/employees/${encodeURIComponent(employeeCode)}/profile`),
+  saveEmployeeProfile: (employeeCode: string, section: string, data: Record<string, unknown> | Record<string, unknown>[]) =>
+    request<{ ok: boolean }>(`/company/employees/${encodeURIComponent(employeeCode)}/profile/${encodeURIComponent(section)}`, { method: "PUT", body: JSON.stringify({ data }) }),
   // People who sit under a VACANT post (they report to the post's manager until it is filled).
   setVacancyMembers: (id: string, codes: string[]) =>
     request<{ members: number; changed: number }>(`/company/org-vacancies/${encodeURIComponent(id)}/members`, { method: "PUT", body: JSON.stringify({ codes }) }),

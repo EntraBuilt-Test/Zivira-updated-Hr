@@ -5,6 +5,7 @@ import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { ExitProfile } from "@/components/ExitProfile";
+import { EmployeeInfoTabs } from "@/components/EmployeeInfoTabs";
 import { apiClient, addSavedCredential, type Employee, type Onboarding, type Attendance, type LeaveApplication } from "@/lib/api-client";
 
 export default function EmployeeProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -12,7 +13,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
   const { id: employeeId } = use(params);
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState("Personal");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
@@ -230,7 +231,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
           </div>
           <div>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{employee.name}</h2>
-            <p className="text-gray-500 dark:text-gray-400 font-medium">{employeeId}</p>
+            <p className="text-gray-500 dark:text-gray-400 font-medium">{employeeId.toUpperCase()}</p>
             <div className="flex gap-4 mt-4 text-sm">
               <span className={`px-3 py-1 rounded-full font-medium ${employee.status === "ACTIVE" ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"}`}>{employee.status}</span>
               <span className="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full font-medium">Onboarding: {onboarding?.status.replace(/_/g, " ") ?? "Not Started"}</span>
@@ -278,35 +279,20 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 mt-6">
-        <button
-          onClick={() => setActiveTab("Overview")}
-          className={`px-6 py-3 font-medium ${activeTab === 'Overview' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
-        >
-          Overview
-        </button>
-        <button
-          onClick={() => setActiveTab("Attendance")}
-          className={`px-6 py-3 font-medium ${activeTab === 'Attendance' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
-        >
-          Attendance
-        </button>
-        <button
-          onClick={() => setActiveTab("Salary")}
-          className={`px-6 py-3 font-medium ${activeTab === 'Salary' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
-        >
-          Salary (CTC)
-        </button>
-        <button
-          onClick={() => setActiveTab("Leave")}
-          className={`px-6 py-3 font-medium ${activeTab === 'Leave' ? 'border-b-2 border-orange-600 text-orange-600' : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'}`}
-        >
-          Leave
-        </button>
-        <Link href={`/employees/${employeeId}/payroll`} className="px-6 py-3 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Payroll</Link>
-        <Link href={`/employees/${employeeId}/documents`} className="px-6 py-3 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Documents</Link>
-        <Link href={`/employees/${employeeId}/payslip`} className="px-6 py-3 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Payslips</Link>
+      <div className="flex border-b border-gray-200 dark:border-gray-800 mt-6 overflow-x-auto">
+        {([["Personal", "Personal"], ["Job", "Job"], ["Pay", "Pay & Benefits"], ["Statutory", "Statutory"], ["Attendance", "Attendance"], ["Salary", "Salary (CTC)"], ["Leave", "Leave"]] as const).map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setActiveTab(k)}
+            className={`px-5 py-3 font-medium whitespace-nowrap ${activeTab === k ? "border-b-2 border-orange-600 text-orange-600" : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"}`}>
+            {label}
+          </button>
+        ))}
+        <Link href={`/employees/${employeeId}/documents`} className="px-5 py-3 whitespace-nowrap text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Documents</Link>
+        <Link href={`/employees/${employeeId}/payslip`} className="px-5 py-3 whitespace-nowrap text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:text-gray-300 font-medium">Payslips</Link>
       </div>
+
+      {(activeTab === "Personal" || activeTab === "Job" || activeTab === "Pay" || activeTab === "Statutory") && (
+        <EmployeeInfoTabs tab={activeTab} employee={employee} onEmployeeSaved={load} />
+      )}
 
       {activeTab === "Salary" && (() => {
         const rows: [string, string, boolean?][] = [

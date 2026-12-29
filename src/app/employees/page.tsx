@@ -185,9 +185,17 @@ function ColMenu({ col, values, selected, sort, x, y, onApply, onSort, onClose }
   const shown = values.filter((v) => !q || lc(v).includes(lc(q)));
   const allShown = shown.every((v) => pick.has(v));
   const item = "block w-full text-left px-4 py-2 text-[13px] hover:bg-gray-100 dark:hover:bg-gray-800";
+  // keep the whole menu (with Apply / Clear) inside the screen: open upwards when there is no room below
+  const H = Math.min(470, window.innerHeight - 16);
+  const top = y + H > window.innerHeight - 8 ? Math.max(8, window.innerHeight - H - 8) : y;
   return (
-    <div ref={ref} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 normal-case tracking-normal font-normal text-gray-900 dark:text-gray-100"
-      style={{ position: "fixed", left: Math.min(x, window.innerWidth - 290), top: y, width: 280, zIndex: 95, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.12)", padding: "6px 0" }}>
+    <div ref={ref} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 normal-case tracking-normal font-normal text-gray-900 dark:text-gray-100 flex flex-col"
+      style={{ position: "fixed", left: Math.max(8, Math.min(x, window.innerWidth - 290)), top, width: 280, maxHeight: H, zIndex: 95, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.12)", padding: "6px 0" }}>
+      {selected && (
+        <button type="button" className="mx-3 mb-1 h-8 rounded text-[13px] font-semibold" style={{ background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa" }} onClick={() => { onApply(undefined); onClose(); }}>
+          ✕ Clear this filter (show all)
+        </button>
+      )}
       <button type="button" className={item} style={sort.col === col && sort.dir === 1 ? { color: "#f97316", fontWeight: 600 } : undefined} onClick={() => onSort(1)}>↑ Sort {col === "Employee Code" ? "E0001 → last" : "A → Z"}</button>
       <button type="button" className={item} style={sort.col === col && sort.dir === -1 ? { color: "#f97316", fontWeight: 600 } : undefined} onClick={() => onSort(-1)}>↓ Sort {col === "Employee Code" ? "last → E0001" : "Z → A"}</button>
       <div className="border-t border-gray-100 dark:border-gray-800 my-1" />
@@ -196,7 +204,7 @@ function ColMenu({ col, values, selected, sort, x, y, onApply, onSort, onClose }
         <input type="checkbox" checked={allShown} onChange={() => setPick((p) => { const n = new Set(p); for (const v of shown) { if (allShown) n.delete(v); else n.add(v); } return n; })} />
         (Select all{q ? " shown" : ""})
       </label>
-      <div className="overflow-y-auto" style={{ maxHeight: 240 }}>
+      <div className="overflow-y-auto flex-1 min-h-[80px]">
         {shown.map((v) => (
           <label key={v} className="flex items-center gap-2 px-4 py-1.5 text-[13px] cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800">
             <input type="checkbox" checked={pick.has(v)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(v)) n.delete(v); else n.add(v); return n; })} />
@@ -205,7 +213,7 @@ function ColMenu({ col, values, selected, sort, x, y, onApply, onSort, onClose }
         ))}
         {shown.length === 0 && <div className="px-4 py-2 text-sm text-gray-400">Nothing found</div>}
       </div>
-      <div className="flex justify-between gap-2 px-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+      <div className="flex justify-between gap-2 px-3 pt-2 border-t border-gray-100 dark:border-gray-800 shrink-0">
         <button type="button" className="text-[13px] text-gray-600 hover:underline" onClick={() => { onApply(undefined); onClose(); }}>Clear filter</button>
         <button type="button" className="text-[13px] font-semibold px-3 py-1 rounded text-white" style={{ background: "#f97316" }}
           onClick={() => { onApply(pick.size === values.length ? undefined : new Set(pick)); onClose(); }}>Apply</button>
@@ -688,35 +696,46 @@ export default function EmployeesPage() {
             </button>
           </div>
         </div>
-        <div className="flex items-center justify-between pt-space-xs overflow-x-auto">
-          <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => setStatusFilter("ALL")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ALL" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-space-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setStatusFilter("ALL")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "ALL" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Overall ({employees.length})
             </button>
-            <button type="button" onClick={() => setStatusFilter("ACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("ACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "ACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Active ({activeCount})
             </button>
-            <button type="button" onClick={() => setStatusFilter("PROBATION")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "PROBATION" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("PROBATION")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "PROBATION" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Probation ({countBy("PROBATION")})
             </button>
-            <button type="button" onClick={() => setStatusFilter("TRAINEE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "TRAINEE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("TRAINEE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "TRAINEE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Trainee ({countBy("TRAINEE")})
             </button>
-            <button type="button" onClick={() => setStatusFilter("CONFIRMED")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "CONFIRMED" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("CONFIRMED")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "CONFIRMED" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Confirmed ({countBy("CONFIRMED")})
             </button>
-            <button type="button" onClick={() => setStatusFilter("OFFICE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "OFFICE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("OFFICE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "OFFICE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Office staff ({employees.filter((e) => e.status === "ACTIVE" && e.officeStaff).length})
             </button>
-            <button type="button" onClick={() => setStatusFilter("INACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "INACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
+            <button type="button" onClick={() => setStatusFilter("INACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "INACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Resigned / Inactive ({employees.length - activeCount})
             </button>
           </div>
-          <div className="hidden md:flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md">
-            {filteredCols > 0 && <button type="button" onClick={() => setColFilter({})} className="underline" style={{ color: "#f97316" }}>Clear column filters ({filteredCols})</button>}
+          <div className="hidden md:flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md whitespace-nowrap">
             <span>{rows.length} shown · Sorted by {sort.col}{sort.col === "Employee Code" ? (sort.dir === 1 ? " (E0001 → last)" : " (last → E0001)") : sort.dir === 1 ? " (A-Z)" : " (Z-A)"}</span>
           </div>
         </div>
+        {filteredCols > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-surface-container">
+            <span className="text-[12px] font-semibold text-on-surface-variant">Column filters:</span>
+            {(Object.entries(colFilter) as [Col, Set<string> | undefined][]).filter(([, v]) => v).map(([c, v]) => (
+              <span key={c} className="inline-flex items-center gap-1 pl-3 pr-1 py-1 rounded-full text-[12px] font-semibold" style={{ background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa" }}>
+                {c}: {v!.size === 1 ? Array.from(v!)[0] || "(blank)" : `${v!.size} selected`}
+                <button type="button" title="Remove this filter" onClick={() => setColFilter((f) => ({ ...f, [c]: undefined }))} className="w-5 h-5 rounded-full hover:bg-orange-200 leading-none">×</button>
+              </span>
+            ))}
+            <button type="button" onClick={() => { setColFilter({}); setSort({ col: "Employee Code", dir: 1 }); }} className="text-[12px] font-semibold px-3 py-1 rounded-full text-white" style={{ background: "#f97316" }}>Show all (clear filters)</button>
+          </div>
+        )}
       </section>
       {/* Directory table */}
       <section className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
@@ -745,7 +764,7 @@ export default function EmployeesPage() {
               {loading && employees.length === 0 ? (
                 <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">Loading employees...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No employees found.</td></tr>
+                <tr><td colSpan={10} className="px-6 py-8 text-center text-on-surface-variant">No employees found.{filteredCols > 0 && <button type="button" onClick={() => setColFilter({})} className="ml-2 underline" style={{ color: "#f97316" }}>Clear column filters</button>}</td></tr>
               ) : (
                 rows.map((emp) => (
                   <tr key={emp.id || s(emp.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors group border-b border-surface-container-high last:border-b-0">

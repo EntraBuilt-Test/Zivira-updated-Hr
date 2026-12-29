@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getStoredUser, getSavedCredentials, removeSavedCredential, type SavedCredential } from "@/lib/api-client";
 import { apiClient, type LeaveApplication } from "@/lib/api-client";
 
@@ -14,6 +14,15 @@ export default function Header() {
   const [approvedLeave, setApprovedLeave] = useState<LeaveApplication[]>([]);
   const [lastSeen, setLastSeen] = useState("");
   const [savedCredentials, setSavedCredentials] = useState<SavedCredential[]>([]);
+  const bellRef = useRef<HTMLDivElement>(null);
+  // close the bell dropdown on a click outside it or on Esc
+  useEffect(() => {
+    if (!isNotificationsOpen) return;
+    const onDown = (ev: PointerEvent) => { if (bellRef.current && !bellRef.current.contains(ev.target as Node)) setIsNotificationsOpen(false); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") setIsNotificationsOpen(false); };
+    document.addEventListener("pointerdown", onDown); document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [isNotificationsOpen]);
 
   useEffect(() => {
     setMounted(true);
@@ -44,7 +53,7 @@ export default function Header() {
   };
 
   return (
-    <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-6 sticky top-0 z-10 w-full transition-colors">
+    <header className="h-16 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-6 sticky top-0 z-40 w-full transition-colors">
       <div className="flex items-center gap-4">
         {/* Search or Breadcrumbs can go here */}
         <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-100">Welcome, {displayName}</h2>
@@ -59,7 +68,7 @@ export default function Header() {
             {theme === 'dark' ? '☀️' : '🌙'}
           </button>
         )}
-        <div className="relative">
+        <div className="relative" ref={bellRef}>
           <button 
             onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
             className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors relative"
@@ -75,13 +84,13 @@ export default function Header() {
               Disappear prompt on the employee profile page) rather than
               share immediately and let vanish. */}
           {isNotificationsOpen && (
-            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-900 rounded-xl shadow-xl border border-gray-200 dark:border-gray-800 overflow-hidden z-50">
+            <div className="absolute right-0 mt-2 w-96 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden z-[200] flex flex-col" style={{ maxHeight: "calc(100vh - 90px)" }}>
               {savedCredentials.length > 0 && (
                 <>
-                  <div className="p-4 border-b border-gray-100 dark:border-gray-800">
+                  <div className="p-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
                     <h3 className="font-bold text-gray-900 dark:text-gray-100">Saved Login Credentials</h3>
                   </div>
-                  <div className="max-h-56 overflow-y-auto border-b border-gray-100 dark:border-gray-800">
+                  <div className="max-h-44 overflow-y-auto shrink-0 border-b border-gray-100 dark:border-gray-800">
                     {savedCredentials.map((cred) => (
                       <div key={cred.id} className="p-4 border-b border-gray-50 dark:border-gray-800/50 hover:bg-gray-50 dark:hover:bg-gray-800/50">
                         <div className="flex justify-between items-start mb-1">
@@ -94,11 +103,11 @@ export default function Header() {
                   </div>
                 </>
               )}
-              <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
+              <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0">
                 <h3 className="font-bold text-gray-900 dark:text-gray-100">Leave Approved by Managers</h3>
                 {newApproved > 0 ? <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">{newApproved} new</span> : null}
               </div>
-              <div className="max-h-96 overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto">
                 {approvedLeave.length === 0 && (
                   <p className="p-4 text-sm text-gray-500 dark:text-gray-400">No leave approved yet.</p>
                 )}
@@ -113,7 +122,7 @@ export default function Header() {
                   </div>
                 ))}
               </div>
-              <div className="p-3 text-center border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950">
+              <div className="p-3 text-center border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 shrink-0">
                 <a href="/leave" className="text-sm font-medium text-orange-600 hover:underline">View all leave</a>
               </div>
             </div>

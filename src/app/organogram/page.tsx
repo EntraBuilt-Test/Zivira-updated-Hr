@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, type Employee, type OrgVacancy } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 const ORANGE = "#ea580c";
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -551,10 +552,10 @@ export default function OrganogramPage() {
                   </div>
                 )}
               </div>
-              <select value={division} onChange={(e) => setDivision(e.target.value)} className="h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+              <Dropdown value={division} onChange={(e) => setDivision(e.target.value)} className="h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
                 <option value="ALL">All Divisions</option>
                 {divisions.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
+              </Dropdown>
               <div className="flex rounded-md border border-gray-300 overflow-hidden">
                 <button type="button" title="Top to bottom" onClick={() => setHorizontal(false)} className="h-10 px-3 text-sm" style={!horizontal ? { background: ORANGE, color: "#fff" } : undefined}>↕</button>
                 <button type="button" title="Left to right" onClick={() => setHorizontal(true)} className="h-10 px-3 text-sm" style={horizontal ? { background: ORANGE, color: "#fff" } : undefined}>↔</button>
@@ -692,14 +693,14 @@ export default function OrganogramPage() {
       {vacForm && (
         <Modal title={vacForm.id ? "Edit Vacant Post" : "Add Vacant Post"} onClose={() => setVacForm(null)}>
           <label className="text-sm font-medium text-gray-600">Designation
-            <select value={vacForm.designation} onChange={(e) => setVacForm({ ...vacForm, designation: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+            <Dropdown value={vacForm.designation} onChange={(e) => setVacForm({ ...vacForm, designation: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
               {Array.from(new Set(["BE", "ABM", "RBM", "ZBM", "SM", vacForm.designation])).map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </Dropdown>
           </label>
           <label className="text-sm font-medium text-gray-600">Division
-            <select value={vacForm.division} onChange={(e) => setVacForm({ ...vacForm, division: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+            <Dropdown value={vacForm.division} onChange={(e) => setVacForm({ ...vacForm, division: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
               <option value="">—</option>{Array.from(new Set([...divisions, vacForm.division].filter(Boolean))).map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </Dropdown>
           </label>
           <label className="text-sm font-medium text-gray-600">HQ<input value={vacForm.hq} onChange={(e) => setVacForm({ ...vacForm, hq: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm" placeholder="e.g. Indore" /></label>
           <label className="text-sm font-medium text-gray-600">Reports to<Picker options={empOptions} value={vacForm.managerCode} onChange={(v) => setVacForm({ ...vacForm, managerCode: v, parentVacancyId: "" })} placeholder="Manager" /></label>
@@ -708,10 +709,10 @@ export default function OrganogramPage() {
             if (!vacForm.managerCode || !same.length) return null;
             return (
               <label className="text-sm font-medium text-gray-600">Sits under vacant post (optional)
-                <select value={vacForm.parentVacancyId} onChange={(e) => setVacForm({ ...vacForm, parentVacancyId: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
+                <Dropdown value={vacForm.parentVacancyId} onChange={(e) => setVacForm({ ...vacForm, parentVacancyId: e.target.value })} className="w-full h-10 px-3 rounded-md border border-gray-300 text-sm bg-white">
                   <option value="">— No, directly under the manager —</option>
                   {same.map((x) => <option key={x.id} value={x.id}>VACANT {x.designation}{x.hq ? ` - ${x.hq}` : ""}</option>)}
-                </select>
+                </Dropdown>
               </label>
             );
           })()}

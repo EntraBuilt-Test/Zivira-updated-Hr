@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiClient, type LeaveApplication } from "@/lib/api-client";
+import { LeaveEntitlementPanel } from "@/components/LeaveEntitlementPanel";
 
 function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "?";
@@ -10,7 +11,9 @@ function initials(name: string) {
 export default function LeaveManagementPage() {
   const [requests, setRequests] = useState<LeaveApplication[]>([]);
   const [approved, setApproved] = useState<LeaveApplication[]>([]);
-  const [activeTab, setActiveTab] = useState<"Pending Approvals" | "Approved Leaves">("Pending Approvals");
+  const [activeTab, setActiveTab] = useState<"Pending Approvals" | "Approved Leaves" | "Leave Entitlement">("Pending Approvals");
+  // /leave?tab=entitlement opens the Leave Entitlement tab (old menu link)
+  useEffect(() => { try { if (new URLSearchParams(window.location.search).get("tab") === "entitlement") setActiveTab("Leave Entitlement"); } catch { /* ignore */ } }, []);
   const [isLoading, setIsLoading] = useState(true);
 
   const load = () => {
@@ -62,7 +65,7 @@ export default function LeaveManagementPage() {
       </div>
 
       {/* KPI Metric Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter mb-gutter-lg">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter mb-gutter-lg">
         <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between overflow-hidden">
           <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-primary-container"></div>
           <div>
@@ -100,39 +103,6 @@ export default function LeaveManagementPage() {
           </div>
         </div>
 
-        <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between overflow-hidden">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
-          <div>
-            <div className="flex items-center justify-between mb-space-sm">
-              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Upcoming Holiday</span>
-              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-surface-container-high text-tertiary">Holiday</span>
-            </div>
-            <div className="flex flex-col mb-1">
-              <span className="font-headline-sm text-headline-sm text-on-surface font-bold leading-snug truncate">{nextHoliday ? nextHoliday.name : "None scheduled"}</span>
-              <span className="font-label-md text-label-md text-tertiary font-semibold">{nextHoliday ? nextHoliday.date : "—"}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between overflow-hidden">
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary-fixed-dim"></div>
-          <div>
-            <div className="flex items-center justify-between mb-space-sm">
-              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Availability Index</span>
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-md text-label-md">
-                <span className="material-symbols-outlined text-[14px]">trending_up</span>
-                Not tracked yet
-              </span>
-            </div>
-            <div className="flex items-baseline gap-2 mb-2">
-              <span className="font-metric-xl text-metric-xl text-on-surface font-bold">—</span>
-              <span className="font-body-sm text-body-sm text-on-surface-variant"></span>
-            </div>
-            <div className="w-full bg-surface-container-high rounded-full h-2 overflow-hidden flex">
-              <div className="bg-secondary h-full rounded-full transition-all duration-500" style={{ width: '0%' }}></div>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Primary Tab Bar & Search Context Filter */}
@@ -170,11 +140,22 @@ export default function LeaveManagementPage() {
                 </span>
               )}
             </button>
+            <button
+              onClick={() => setActiveTab("Leave Entitlement")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-label-lg text-label-lg whitespace-nowrap transition-colors ${activeTab === "Leave Entitlement"
+                  ? "bg-primary-container text-on-primary shadow-sm"
+                  : "text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
+            >
+              <span>Leave Entitlement</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {isLoading && <p className="text-center text-on-surface-variant py-12">Loading…</p>}
+      {activeTab === "Leave Entitlement" && <LeaveEntitlementPanel />}
+
+      {isLoading && activeTab !== "Leave Entitlement" && <p className="text-center text-on-surface-variant py-12">Loading…</p>}
 
       {!isLoading && activeTab === "Pending Approvals" && (
         <div className="flex flex-col gap-gutter mb-gutter-lg">

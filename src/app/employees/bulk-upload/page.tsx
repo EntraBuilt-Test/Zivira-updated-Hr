@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
@@ -119,9 +120,9 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
             {tool.key === "leave-bulk-upload" && (
               <label className="flex flex-col gap-1 text-sm font-medium text-gray-600">
                 Financial Year
-                <select className="h-10 px-3 rounded-md border border-gray-300 bg-white text-sm w-48" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
+                <Dropdown className="h-10 px-3 rounded-md border border-gray-300 bg-white text-sm w-48" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
                   {years.map((y) => <option key={y} value={y}>{y}-{String(y + 1).slice(2)}</option>)}
-                </select>
+                </Dropdown>
               </label>
             )}
             <label className="flex flex-col gap-1 text-sm font-medium text-gray-600">

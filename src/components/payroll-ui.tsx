@@ -30,13 +30,12 @@ export const cls = {
 export function PayrollFrame({ title, crumb, month, onMonth, help, actions, children }: {
   title: string; crumb?: string; month?: string; onMonth?: (m: string) => void; help?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode;
 }) {
-  const [showHelp, setShowHelp] = useState(true);
+  void help; void crumb;   // breadcrumb and help text removed (Dec 2026)
   return (
     <div className="flex flex-col w-full font-body-md text-on-surface gap-space-md">
       <PayrollNav />
       <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-space-sm">
         <div>
-          <div className="text-[14px]"><Link href="/dashboard" className="text-on-surface-variant hover:underline">Home</Link><span className="text-on-surface-variant"> › </span><Link href="/payroll" className="text-on-surface-variant hover:underline">Payroll</Link>{crumb ? <span className="text-on-surface-variant"> › {crumb}</span> : null}</div>
           <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">{title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -50,12 +49,6 @@ export function PayrollFrame({ title, crumb, month, onMonth, help, actions, chil
           )}
         </div>
       </section>
-      {help && showHelp && (
-        <section className="rounded-xl p-space-md text-sm flex justify-between gap-4" style={{ background: "#f0f9ff", border: "1px solid #bae6fd" }}>
-          <div>{help}</div>
-          <button type="button" onClick={() => setShowHelp(false)} className="font-semibold whitespace-nowrap" style={{ color: "#0369a1" }}>Hide Help</button>
-        </section>
-      )}
       {children}
     </div>
   );

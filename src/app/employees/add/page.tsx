@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { apiClient, type Employee } from "@/lib/api-client";
 import { CustomDatePicker } from "@/components/CustomDatePicker";
+import { Dropdown } from "@/components/Dropdown";
 
 const ROLES = ["NBH", "BH", "RBM", "ZBM", "ABM", "SR_MR", "MR", "OTHER"] as const;
 
@@ -178,9 +179,9 @@ export default function AddEmployeePage() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Role <span className="text-red-500">*</span></label>
-              <select value={form.role} onChange={(e) => update("role", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
+              <Dropdown value={form.role} onChange={(e) => update("role", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
                 {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+              </Dropdown>
             </div>
 
             <div>
@@ -190,12 +191,12 @@ export default function AddEmployeePage() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Reporting Manager</label>
-              <select value={form.reportingManager} onChange={(e) => update("reportingManager", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
+              <Dropdown value={form.reportingManager} onChange={(e) => update("reportingManager", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
                 <option value="">Select Manager</option>
                 {existingEmployees.map((emp) => (
                   <option key={emp.employeeCode} value={emp.employeeCode}>{emp.employeeCode} - {emp.name}</option>
                 ))}
-              </select>
+              </Dropdown>
             </div>
 
             <div>
@@ -211,10 +212,10 @@ export default function AddEmployeePage() {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Employee Status</label>
-              <select value={form.status} onChange={(e) => update("status", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
+              <Dropdown value={form.status} onChange={(e) => update("status", e.target.value)} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-colors bg-white dark:bg-gray-900">
                 <option value="ACTIVE">Active</option>
                 <option value="INACTIVE">Inactive</option>
-              </select>
+              </Dropdown>
             </div>
           </div>
 

@@ -721,7 +721,6 @@ export default function EmployeesPage() {
             </button>
           </div>
           <div className="hidden md:flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md whitespace-nowrap">
-            <span>{rows.length} shown · Sorted by {sort.col}{sort.col === "Employee Code" ? (sort.dir === 1 ? " (E0001 → last)" : " (last → E0001)") : sort.dir === 1 ? " (A-Z)" : " (Z-A)"}</span>
           </div>
         </div>
         {filteredCols > 0 && (

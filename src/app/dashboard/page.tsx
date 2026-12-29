@@ -110,7 +110,7 @@ export default function AdminDashboardPage() {
               <span className="material-symbols-outlined text-[20px]">person_search</span>
             </div>
           </div>
-          <div className="mt-space-md grid grid-cols-3 gap-2">
+          <div className="mt-space-md grid grid-cols-2 gap-2">
             {DIVISIONS.map((d) => (
               <div key={d.key} className="bg-surface-container px-2 py-1.5 rounded-lg flex items-center justify-between">
                 <span className="font-body-sm text-body-sm text-on-surface">{d.label}</span>

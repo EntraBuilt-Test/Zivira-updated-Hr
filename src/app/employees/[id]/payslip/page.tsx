@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, use } from "react";
 import { apiClient, type PayrollRun, type Employee } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 // Zivira_HR_Client_Requirement_1A.docx Phase 1 MVP "Payslip" — rendered
 // from a real PayrollRun row (GET /company/payroll/runs, filtered to this
@@ -68,13 +69,13 @@ export default function EmployeePayslipPage({ params }: { params: Promise<{ id: 
         </div>
         <div className="flex gap-3 items-center">
           {runs.length > 0 && (
-            <select
+            <Dropdown
               value={selectedMonth ?? ""}
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-950"
             >
               {runs.map((r) => <option key={r.id} value={r.month}>{r.month}</option>)}
-            </select>
+            </Dropdown>
           )}
           <button
             disabled

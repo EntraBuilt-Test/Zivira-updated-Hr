@@ -15,7 +15,8 @@ const lc = (v: unknown) => s(v).trim().toLowerCase();
 export const DIVISIONS = [
   { key: "zivira", label: "Zivira", color: "#ea580c" },
   { key: "astra", label: "Astra", color: "#2563eb" },
-  { key: "aura", label: "Aura", color: "#9333ea" }
+  { key: "aura", label: "Aura", color: "#9333ea" },
+  { key: "ho", label: "HO", color: "#0f766e" }      // Head Office = office staff (employee.officeStaff)
 ];
 // state -> region (same as the Organogram headcount)
 const REGION_OF: Record<string, string> = {
@@ -43,7 +44,8 @@ export function useWorkforce(employees: Employee[], vacancies: OrgVacancy[]) {
   return useMemo(() => {
     const active = employees.filter((e) => s(e.status).toUpperCase() === "ACTIVE");
     const byCode = new Map(employees.map((e) => [s(e.employeeCode).toUpperCase(), e]));
-    const people: Row[] = active.map((e) => ({ div: divOf(e.division), region: regionOf(e.state) }));
+    // office staff count under HO (not under their division)
+    const people: Row[] = active.map((e) => ({ div: e.officeStaff ? "ho" : divOf(e.division), region: regionOf(e.state) }));
     const vacant: Row[] = vacancies.map((v) => {
       const m = byCode.get(s(v.managerCode).toUpperCase());
       return { div: divOf(v.division) || divOf(m?.division), region: v.state ? regionOf(v.state) : regionOf(m?.state) };
@@ -67,10 +69,10 @@ export function WorkforceSplit({ people, vacant }: { people: Row[]; vacant: Row[
       <div className="w-full h-3.5 rounded-full overflow-hidden flex bg-surface-container-high">
         {rows.map((r) => <div key={r.key} className="h-full" style={{ width: `${(r.active / total) * 100}%`, background: r.color }} title={`${r.label}: ${r.active} active`} />)}
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-md">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
         {rows.map((r) => (
           <div key={r.key} className="rounded-lg p-3 bg-surface-container-low/60">
-            <div className="flex items-center gap-1.5 font-label-lg text-label-lg text-on-surface"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: r.color }} />{r.label}</div>
+            <div className="flex items-center gap-1.5 font-label-lg text-label-lg text-on-surface"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: r.color }} />{r.label}{r.key === "ho" ? <span className="text-[11px] text-on-surface-variant font-normal">(office staff)</span> : null}</div>
             <div className="mt-1.5 flex items-center justify-between text-sm"><span className="text-on-surface-variant">Active</span><b style={{ color: "#047857" }}>{r.active}</b></div>
             <div className="flex items-center justify-between text-sm"><span className="text-on-surface-variant">Vacant</span><b style={{ color: r.vacant ? "#b91c1c" : undefined }}>{r.vacant}</b></div>
           </div>

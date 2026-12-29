@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type Attendance, type Employee } from "@/lib/api-client";
 import { CustomDatePicker } from "@/components/CustomDatePicker";
+import { Dropdown } from "@/components/Dropdown";
 
 const STATUS_STYLES: Record<Attendance["status"], string> = {
   PRESENT: "bg-secondary-container/40 text-on-secondary-container",
@@ -343,11 +344,11 @@ export default function AttendanceRegisterPage() {
                       <>
                         <td className="py-3.5 px-3 align-middle" colSpan={5}>
                           <div className="flex items-center gap-4">
-                            <select value={editForm.status} onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value as Attendance["status"] }))} className="border border-surface-container-high rounded-lg px-3 py-1.5 bg-surface text-on-surface">
+                            <Dropdown value={editForm.status} onChange={(e) => setEditForm((f) => ({ ...f, status: e.target.value as Attendance["status"] }))} className="border border-surface-container-high rounded-lg px-3 py-1.5 bg-surface text-on-surface">
                               <option value="PRESENT">PRESENT</option>
                               <option value="ABSENT">ABSENT</option>
                               <option value="LEAVE">LEAVE</option>
-                            </select>
+                            </Dropdown>
                             <input type="time" value={editForm.checkIn} onChange={(e) => setEditForm((f) => ({ ...f, checkIn: e.target.value }))} className="border border-surface-container-high rounded-lg px-3 py-1.5 bg-surface text-on-surface" />
                             <input type="time" value={editForm.checkOut} onChange={(e) => setEditForm((f) => ({ ...f, checkOut: e.target.value }))} className="border border-surface-container-high rounded-lg px-3 py-1.5 bg-surface text-on-surface" />
                             <button onClick={saveRow} disabled={isSavingRow} className="px-3 py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md text-label-md shadow-sm hover:bg-primary transition-all disabled:opacity-50">Save</button>

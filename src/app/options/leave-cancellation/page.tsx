@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { apiClient, type Employee } from "@/lib/api-client";
 import { OptionsNav } from "@/components/OptionsNav";
 import { Modal, Field, SearchBox, Empty, cls, errMsg, matches, FULL_MONTHS } from "@/components/payroll-ui";
+import { Dropdown } from "@/components/Dropdown";
 
 type Row = Record<string, unknown> & { id: string };
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -74,9 +75,9 @@ export default function LeaveCancellationPage() {
       <OptionsNav />
 
       <section className={`${cls.card} p-space-md flex flex-col xl:flex-row xl:items-end gap-space-md`}>
-        <Field label="Applied Year"><select value={year} onChange={(e) => setYear(e.target.value)} className={cls.input}><option value="">All Years</option>{years.map((y) => <option key={y}>{y}</option>)}</select></Field>
-        <Field label="Applied Month"><select value={month} onChange={(e) => setMonth(e.target.value)} className={cls.input}><option value="">All Months</option>{FULL_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></Field>
-        <div className="flex-1 min-w-[240px]"><Field label="Field Force Name"><select value={name} onChange={(e) => setName(e.target.value)} className={`${cls.input} w-full`}><option value="">All</option>{names.map((n) => <option key={n}>{n}</option>)}</select></Field></div>
+        <Field label="Applied Year"><Dropdown value={year} onChange={(e) => setYear(e.target.value)} className={cls.input}><option value="">All Years</option>{years.map((y) => <option key={y}>{y}</option>)}</Dropdown></Field>
+        <Field label="Applied Month"><Dropdown value={month} onChange={(e) => setMonth(e.target.value)} className={cls.input}><option value="">All Months</option>{FULL_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Dropdown></Field>
+        <div className="flex-1 min-w-[240px]"><Field label="Field Force Name"><Dropdown value={name} onChange={(e) => setName(e.target.value)} className={`${cls.input} w-full`}><option value="">All</option>{names.map((n) => <option key={n}>{n}</option>)}</Dropdown></Field></div>
         <button type="button" onClick={() => void go()} disabled={loading} className={`${cls.primary} h-11 px-6`}><span className="material-symbols-outlined text-[20px]">search</span>{loading ? "Searching…" : "Go"}</button>
       </section>
 

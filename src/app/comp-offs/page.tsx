@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type CompOff, type Employee } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 // Phase 2 MVP item "Comp-Off" (Zivira_HR_Client_Requirement_1A.docx §32).
 // HR grants a compensatory-off credit here; the employee later spends it
@@ -288,26 +289,26 @@ export default function CompOffsPage() {
           {/* Department Filter Dropdown */}
           <div className="md:col-span-3">
             <div className="relative">
-              <select className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none pr-8">
+              <Dropdown className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none pr-8">
                 <option value="all">All Departments (Engg, DevOps, IT Ops, Support)</option>
                 <option value="engg">Engineering &amp; Architecture</option>
                 <option value="devops">DevOps &amp; SRE</option>
                 <option value="hr">People Operations</option>
                 <option value="sales">Enterprise Solutions</option>
-              </select>
+              </Dropdown>
               <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-on-surface-variant pointer-events-none text-[20px]">expand_more</span>
             </div>
           </div>
           {/* Status Filter Dropdown */}
           <div className="md:col-span-2">
             <div className="relative">
-              <select className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none pr-8">
+              <Dropdown className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none pr-8">
                 <option value="all">All Statuses</option>
                 <option value="available">Available (Active)</option>
                 <option value="pending">Pending Approval</option>
                 <option value="expiring">Expiring (&lt; 15d)</option>
                 <option value="redeemed">Redeemed</option>
-              </select>
+              </Dropdown>
               <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-on-surface-variant pointer-events-none text-[20px]">expand_more</span>
             </div>
           </div>
@@ -408,11 +409,11 @@ export default function CompOffsPage() {
             <span>Showing <strong className="text-on-surface">1-{rows.length}</strong> of <strong className="text-on-surface">{rows.length}</strong> records</span>
             <div className="flex items-center gap-1.5 border-l-0 pl-space-md">
               <span>Rows per page:</span>
-              <select className="bg-surface-container-lowest text-on-surface font-label-md text-label-md px-2 py-0.5 rounded shadow-sm" aria-label="Rows per page">
+              <Dropdown className="bg-surface-container-lowest text-on-surface font-label-md text-label-md px-2 py-0.5 rounded shadow-sm" aria-label="Rows per page">
                 <option>10</option>
                 <option>25</option>
                 <option>50</option>
-              </select>
+              </Dropdown>
             </div>
           </div>
           {/* Live Sync status with green pulse dot */}
@@ -520,7 +521,7 @@ export default function CompOffsPage() {
               <div className="flex flex-col gap-1">
                 <label className="font-label-md text-label-md text-on-surface font-semibold">Select Employee / Team Member</label>
                 <div className="relative">
-                  <select 
+                  <Dropdown 
                     className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none pr-8"
                     value={form.employeeCode}
                     onChange={(e) => setForm({ ...form, employeeCode: e.target.value })}
@@ -529,7 +530,7 @@ export default function CompOffsPage() {
                     {employees.map((emp) => (
                       <option key={emp.employeeCode} value={emp.employeeCode}>{emp.name} (#{emp.employeeCode}) - Zivira Labs</option>
                     ))}
-                  </select>
+                  </Dropdown>
                   <span className="material-symbols-outlined absolute right-2.5 top-2.5 text-on-surface-variant pointer-events-none text-[20px]">expand_more</span>
                 </div>
               </div>
@@ -547,7 +548,7 @@ export default function CompOffsPage() {
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="font-label-md text-label-md text-on-surface font-semibold">Duty Category</label>
-                  <select 
+                  <Dropdown 
                     className="w-full h-10 px-3 py-2 rounded-lg bg-surface-container-low text-on-surface font-body-md text-body-md appearance-none focus:outline-none"
                     value={form.reason}
                     onChange={(e) => setForm({ ...form, reason: e.target.value })}
@@ -557,7 +558,7 @@ export default function CompOffsPage() {
                     <option value="P0 On-Call Incident Response">P0 On-Call Incident Response</option>
                     <option value="Gazetted National Holiday Duty">Gazetted National Holiday Duty</option>
                     <option value="Client Weekend Travel / Hackathon">Client Weekend Travel / Hackathon</option>
-                  </select>
+                  </Dropdown>
                 </div>
               </div>
 

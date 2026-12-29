@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { apiClient } from "@/lib/api-client";
 import { OptionsNav } from "@/components/OptionsNav";
 import { Modal, Field, EmployeeSelect, SearchBox, Empty, cls, errMsg, matches, FULL_MONTHS } from "@/components/payroll-ui";
+import { Dropdown } from "@/components/Dropdown";
 
 const WORK_TYPES = ["Field Work", "Holiday", "Weekly Off", "Transit", "Meeting"] as const;
 const INTEREST = ["HIGH", "MEDIUM", "LOW", "NONE"] as const;
@@ -76,8 +77,8 @@ export default function DcrEditPage() {
 
       <section className={`${cls.card} p-space-md flex flex-col xl:flex-row xl:items-end gap-space-md`}>
         <div className="flex-1 min-w-[260px]"><Field label="Field Force Name"><div className="flex gap-2"><div className="flex-1"><EmployeeSelect value={code} onChange={setCode} /></div>{code && <button type="button" className={cls.btn} onClick={() => setCode("")}>All</button>}</div></Field></div>
-        <Field label="Month"><select value={month} onChange={(e) => setMonth(Number(e.target.value))} className={cls.input}>{FULL_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></Field>
-        <Field label="Year"><select value={year} onChange={(e) => setYear(Number(e.target.value))} className={cls.input}>{years.map((y) => <option key={y}>{y}</option>)}</select></Field>
+        <Field label="Month"><Dropdown value={month} onChange={(e) => setMonth(Number(e.target.value))} className={cls.input}>{FULL_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</Dropdown></Field>
+        <Field label="Year"><Dropdown value={year} onChange={(e) => setYear(Number(e.target.value))} className={cls.input}>{years.map((y) => <option key={y}>{y}</option>)}</Dropdown></Field>
         <button type="button" onClick={() => void go()} disabled={loading} className={`${cls.primary} h-11 px-6`}><span className="material-symbols-outlined text-[20px]">search</span>{loading ? "Searching…" : "Go"}</button>
       </section>
 
@@ -117,7 +118,7 @@ export default function DcrEditPage() {
           footer={<><button type="button" className={cls.btn} onClick={() => { setEdit(null); setDraft(null); }}>Cancel</button><button type="button" className={cls.primary} disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save Changes"}</button></>}>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Visit Date"><input type="date" value={draft.visitDate} onChange={(e) => setDraft({ ...draft, visitDate: e.target.value })} className={cls.input} /></Field>
-            <Field label="Work Type"><select value={draft.workType} onChange={(e) => setDraft({ ...draft, workType: e.target.value })} className={cls.input}>{WORK_TYPES.map((w) => <option key={w}>{w}</option>)}</select></Field>
+            <Field label="Work Type"><Dropdown value={draft.workType} onChange={(e) => setDraft({ ...draft, workType: e.target.value })} className={cls.input}>{WORK_TYPES.map((w) => <option key={w}>{w}</option>)}</Dropdown></Field>
           </div>
           <Field label="Hospital / Clinic"><input value={draft.hospitalClinic} onChange={(e) => setDraft({ ...draft, hospitalClinic: e.target.value })} className={cls.input} /></Field>
           <Field label="Notes"><textarea value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} rows={3} className={`${cls.input} h-auto py-2`} /></Field>
@@ -125,7 +126,7 @@ export default function DcrEditPage() {
             <Field label="Check-In Time"><input type="time" value={draft.checkInTime} onChange={(e) => setDraft({ ...draft, checkInTime: e.target.value })} className={cls.input} /></Field>
             <Field label="Check-Out Time"><input type="time" value={draft.checkOutTime} onChange={(e) => setDraft({ ...draft, checkOutTime: e.target.value })} className={cls.input} /></Field>
           </div>
-          <Field label="Prescription Interest"><select value={draft.prescriptionInterest} onChange={(e) => setDraft({ ...draft, prescriptionInterest: e.target.value })} className={cls.input}><option value="">Not set</option>{INTEREST.map((p) => <option key={p}>{p}</option>)}</select></Field>
+          <Field label="Prescription Interest"><Dropdown value={draft.prescriptionInterest} onChange={(e) => setDraft({ ...draft, prescriptionInterest: e.target.value })} className={cls.input}><option value="">Not set</option>{INTEREST.map((p) => <option key={p}>{p}</option>)}</Dropdown></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.followUpRequired} onChange={(e) => setDraft({ ...draft, followUpRequired: e.target.checked })} />Follow-Up Required</label>
           {draft.followUpRequired && <Field label="Follow-Up Date"><input type="date" value={draft.followUpDate} onChange={(e) => setDraft({ ...draft, followUpDate: e.target.value })} className={cls.input} /></Field>}
         </Modal>

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type Reimbursement } from "@/lib/api-client";
 import { PayrollFrame, Modal, Field, SearchBox, StatusPill, Empty, EmployeeSelect, cls, thisMonth, monthLabel, inr, errMsg, matches, exportSheet, dmy } from "@/components/payroll-ui";
+import { Dropdown } from "@/components/Dropdown";
 
 const CATEGORIES = ["Fuel / Conveyance", "Mobile / Internet", "Medical", "Travel", "Food", "Other"];
 
@@ -77,7 +78,7 @@ export default function ReimbursementPage() {
         <Modal title={`Add Reimbursement · ${monthLabel(month)}`} onClose={() => setAdd(false)} footer={<><button type="button" className={cls.btn} onClick={() => setAdd(false)}>Cancel</button><button type="button" className={cls.primary} disabled={busy} onClick={() => void create()}>{busy ? "Saving…" : "Save"}</button></>}>
           <Field label="Employee"><EmployeeSelect value={form.employeeCode} onChange={(c) => setForm({ ...form, employeeCode: c })} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Category"><select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={cls.input}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+            <Field label="Category"><Dropdown value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className={cls.input}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Dropdown></Field>
             <Field label="Amount (₹)"><input value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value.replace(/[^0-9.]/g, "") })} className={cls.input} /></Field>
           </div>
           <Field label="Note"><input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. bill no. / trip" className={cls.input} /></Field>

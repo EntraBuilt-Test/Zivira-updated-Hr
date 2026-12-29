@@ -123,7 +123,10 @@ export default function PayrollOverviewPage() {
   const [data, setData] = useState<PayrollOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [help, setHelp] = useState(true);
+  // Process Payroll progress: running (with seconds) -> done / failed message that stays until closed
+  const [proc, setProc] = useState<{ state: "running" | "done" | "failed"; text: string; started: number } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { if (proc?.state !== "running") return; const id = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(id); }, [proc?.state]);
   const [stopOpen, setStopOpen] = useState(false);
   const [emps, setEmps] = useState<Employee[]>([]);
   const [stopQ, setStopQ] = useState("");
@@ -148,12 +151,21 @@ export default function PayrollOverviewPage() {
   async function processPayroll() {
     if (!confirm(`Process payroll for ${FULL[mm - 1]} ${y}?\n\nNew rows are made for employees without one; draft rows get their LWP updated. Approved / locked rows are not changed.`)) return;
     setBusy("process");
+    const started = Date.now();
+    setProc({ state: "running", text: `Processing payroll for ${FULL[mm - 1]} ${y}... please wait, do not close this page.`, started });
     try {
       const r = await apiClient.generatePayrollRun(month);
       const refreshed = Array.isArray((r as { refreshed?: unknown }).refreshed) ? ((r as { refreshed?: unknown[] }).refreshed ?? []).length : 0;
-      toast.success(`Processed: ${r.data.length} new row(s)${refreshed ? `, LWP updated for ${refreshed}` : ""}.`);
       await load(month);
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to process payroll"); }
+      const secs = Math.round((Date.now() - started) / 1000);
+      const msg = `Payroll processed for ${FULL[mm - 1]} ${y} in ${secs}s - ${r.data.length} new row(s)${refreshed ? `, ${refreshed} row(s) updated` : ""}.`;
+      setProc({ state: "done", text: msg, started });
+      toast.success("Payroll processing completed.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to process payroll";
+      setProc({ state: "failed", text: `Payroll processing failed: ${msg}`, started });
+      toast.error(msg);
+    }
     finally { setBusy(null); }
   }
 
@@ -201,8 +213,7 @@ export default function PayrollOverviewPage() {
       <PayrollNav />
 
       {/* breadcrumb + month */}
-      <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-space-sm">
-        <div className="text-[15px]"><Link href="/dashboard" className="text-on-surface-variant hover:underline">Home</Link><span className="text-on-surface-variant"> › </span><span className="font-semibold">Payroll</span></div>
+      <section className="flex flex-col md:flex-row md:items-center md:justify-end gap-space-sm">
         <label className="flex items-center gap-2 h-11 px-3 rounded-lg bg-surface-container-lowest shadow-sm">
           <span className="material-symbols-outlined text-[20px] text-on-surface-variant">calendar_month</span>
           <span className="text-sm text-on-surface-variant">Payroll Month:</span>
@@ -210,12 +221,6 @@ export default function PayrollOverviewPage() {
         </label>
       </section>
 
-      {help && (
-        <section className="rounded-xl p-space-md text-sm flex justify-between gap-4" style={{ background: "#f0f9ff", border: "1px solid #bae6fd" }}>
-          <p className="text-on-surface">The <strong>Overview</strong> page gives a summary of the chosen month&apos;s payroll: net payout, employees, and the month&apos;s switches (lock Payroll Inputs, release payslips to employees, lock the Payroll). Everything you do here applies to the chosen payroll month only.</p>
-          <button type="button" onClick={() => setHelp(false)} className="font-semibold whitespace-nowrap" style={{ color: "#0369a1" }}>Hide Help</button>
-        </section>
-      )}
 
       {/* month strip */}
       <section className="bg-surface-container-lowest rounded-xl shadow-sm p-3 flex items-center gap-2">
@@ -238,10 +243,16 @@ export default function PayrollOverviewPage() {
         <button type="button" onClick={() => setMonth(shift(month, 12))} className="w-10 h-12 rounded-lg bg-surface-container-low hover:bg-surface-container flex items-center justify-center shrink-0" title="Next year"><span className="material-symbols-outlined">chevron_right</span></button>
       </section>
 
-      {data && data.locationsWithoutPtState.length > 0 && (
-        <section className="rounded-xl px-space-md py-3 flex items-center gap-3 text-sm" style={{ background: "#fff7ed", border: "1px solid #fdba74" }}>
-          <span className="material-symbols-outlined" style={{ color: "#f59e0b" }}>info</span>
-          <span>{data.locationsWithoutPtState.length} HQ(s) have employees without a State - Professional Tax needs the state. See &quot;Locations Without PT State&quot; below.</span>
+
+      {proc && (
+        <section className="rounded-xl px-space-md py-3 flex items-center gap-3 text-sm font-semibold"
+          style={proc.state === "running" ? { background: "#eff6ff", border: "1px solid #93c5fd", color: "#1e40af" } : proc.state === "done" ? { background: "#ecfdf5", border: "1px solid #6ee7b7", color: "#065f46" } : { background: "#fef2f2", border: "1px solid #fca5a5", color: "#991b1b" }}>
+          {proc.state === "running"
+            ? <span className="w-5 h-5 rounded-full border-2 border-blue-300 border-t-blue-700 animate-spin shrink-0" />
+            : <span className="material-symbols-outlined">{proc.state === "done" ? "check_circle" : "error"}</span>}
+          <span className="flex-1">{proc.text}{proc.state === "running" ? ` (${Math.max(0, Math.round((Date.now() - proc.started) / 1000))}s)` : ""}</span>
+          {proc.state !== "running" && <button type="button" onClick={() => setProc(null)} className="underline font-normal">Close</button>}
+          <span className="hidden">{tick}</span>
         </section>
       )}
 
@@ -325,14 +336,8 @@ export default function PayrollOverviewPage() {
               {data.payoutPending.bank + data.payoutPending.cash === 0 ? <div className="h-[160px] flex items-center justify-center text-on-surface-variant">No Records</div> : (
                 <div className="mt-4 flex flex-col gap-4">
                   <div><div className="text-xl font-bold" style={{ color: "#ea580c" }}>{data.payoutPending.bank}</div><div className="text-sm text-on-surface-variant">Bank Transfer (Net Pay)</div></div>
-                  <div><div className="text-xl font-bold" style={{ color: "#ea580c" }}>{data.payoutPending.cash}</div><div className="text-sm text-on-surface-variant">Cash (no bank account in onboarding)</div></div>
+                  <div><div className="text-xl font-bold" style={{ color: "#ea580c" }}>{data.payoutPending.cash}</div><div className="text-sm text-on-surface-variant">Cash (no bank account saved)</div></div>
                 </div>
-              )}
-            </section>
-            <section className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md min-h-[230px]">
-              <h3 className="font-headline-sm text-headline-sm font-semibold">Locations Without PT State{data.locationsWithoutPtState.length ? ` (${data.locationsWithoutPtState.length})` : ""}</h3>
-              {data.locationsWithoutPtState.length === 0 ? <div className="h-[160px] flex items-center justify-center text-on-surface-variant">No Records</div> : (
-                <div className="mt-3 flex flex-wrap gap-2">{data.locationsWithoutPtState.map((l) => <span key={l} className="px-2.5 py-1 rounded-full text-sm bg-surface-container">{l}</span>)}</div>
               )}
             </section>
           </div>

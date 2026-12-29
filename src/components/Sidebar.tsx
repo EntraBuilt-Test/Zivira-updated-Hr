@@ -94,14 +94,6 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed = () => {}
           <span className="text-xl">📅</span>
           {!isCollapsed && <span className="ml-3">Statewise - Holiday Fixation</span>}
         </Link>
-        <Link href="/leave-entitlement" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Leave Entitlement">
-          <span className="text-xl">🏷️</span>
-          {!isCollapsed && <span className="ml-3">Leave Entitlement</span>}
-        </Link>
-        <Link href="/personal-information" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Personal Information">
-          <span className="text-xl">🪪</span>
-          {!isCollapsed && <span className="ml-3">Personal Information</span>}
-        </Link>
         <Link href="/options" className={`flex items-center p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${isCollapsed ? 'justify-center' : ''}`} title="Options (DCR Edit, Leave Cancellation)">
           <span className="text-xl">🛠️</span>
           {!isCollapsed && <span className="ml-3">Options</span>}

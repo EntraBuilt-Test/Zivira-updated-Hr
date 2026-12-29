@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type Employee } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 type Dict = Record<string, unknown>;
 type Profile = Record<string, Dict | Dict[]>;
@@ -54,14 +55,14 @@ function Value({ f, v }: { f: F; v: unknown }) {
 function Input({ f, value, onChange }: { f: F; value: unknown; onChange: (v: unknown) => void }) {
   if (f.readOnly) return <p className="h-10 flex items-center text-sm text-gray-500">{show(f, value)}</p>;
   if (f.type === "yesno") return (
-    <select className={inputCls} value={value === true || s(value).toLowerCase() === "yes" ? "Yes" : value === "" || value === undefined || value === null ? "" : "No"} onChange={(e) => onChange(e.target.value)}>
+    <Dropdown className={inputCls} value={value === true || s(value).toLowerCase() === "yes" ? "Yes" : value === "" || value === undefined || value === null ? "" : "No"} onChange={(e) => onChange(e.target.value)}>
       <option value="">-</option><option>Yes</option><option>No</option>
-    </select>
+    </Dropdown>
   );
   if (f.type === "select") return (
-    <select className={inputCls} value={s(value)} onChange={(e) => onChange(e.target.value)}>
+    <Dropdown className={inputCls} value={s(value)} onChange={(e) => onChange(e.target.value)}>
       <option value="">-</option>{Array.from(new Set([...(f.options || []), s(value)].filter(Boolean))).map((o) => <option key={o}>{o}</option>)}
-    </select>
+    </Dropdown>
   );
   if (f.type === "textarea") return <textarea className={`${inputCls} h-20 py-2`} value={s(value)} onChange={(e) => onChange(e.target.value)} />;
   return <input className={inputCls} type={f.type === "date" ? "date" : f.type === "number" ? "number" : "text"} value={f.type === "date" ? s(value).slice(0, 10) : s(value)} onChange={(e) => onChange(e.target.value)} />;

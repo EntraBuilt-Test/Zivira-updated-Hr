@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiClient, type Employee } from "@/lib/api-client";
+import { Dropdown } from "@/components/Dropdown";
 
 const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 const lc = (v: unknown) => s(v).trim().toLowerCase();
@@ -167,9 +168,9 @@ export default function ExitPage() {
               placeholder="Search by name, employee code, designation, HQ, mobile..." value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
           <div className="flex flex-wrap items-center gap-space-sm">
-            <select value={division} onChange={(e) => setDivision(e.target.value)} className="h-10 w-56 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm">
+            <Dropdown value={division} onChange={(e) => setDivision(e.target.value)} className="h-10 w-56 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm">
               <option value="ALL">All Divisions</option>{divisions.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
+            </Dropdown>
             <button type="button" onClick={() => void load()} className="flex items-center gap-2 h-10 px-space-md rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-lg text-label-lg transition-colors">
               <span className="material-symbols-outlined text-[18px]">refresh</span><span>{loading ? "Refreshing..." : "Refresh"}</span>
             </button>
@@ -183,7 +184,6 @@ export default function ExitPage() {
             {/* FFS (Full & Final Settlement): show only people whose FFS is not settled yet */}
             <button type="button" onClick={() => setFfsOnly((v) => !v)} className="ml-1 px-3.5 py-1.5 rounded-full font-label-md text-label-md border transition-colors" style={ffsOnly ? { background: "#ea580c", borderColor: "#ea580c", color: "#fff" } : { borderColor: "#fdba74", color: "#ea580c" }} title="Show employees whose Full & Final Settlement is pending">FFS pending ({exits.filter((e) => ffsBy.get(s(e.employeeCode))?.status !== "SETTLED").length})</button>
           </div>
-          <span className="hidden md:inline text-on-surface-variant font-label-md text-label-md">{rows.length} shown · Latest exit first</span>
         </div>
       </section>
 

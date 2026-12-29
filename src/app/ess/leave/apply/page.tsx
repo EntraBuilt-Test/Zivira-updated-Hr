@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type LeaveApplication, type CompOff, type LeaveQ } from "@/lib/api-client";
 import { CustomDatePicker } from "@/components/CustomDatePicker";
+import { Dropdown } from "@/components/Dropdown";
 
 // Zivira_HR_Client_Requirement_1A.docx §25 Leave Management (employee
 // side): Leave Type -> Leave Request. Backed by GET/POST /ess/leave and
@@ -143,7 +144,7 @@ export default function ESSLeaveApplyPage() {
           <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Leave Type <span className="text-red-500">*</span></label>
-              <select
+              <Dropdown
                 value={leaveType}
                 onChange={(e) => setLeaveType(e.target.value)}
                 required
@@ -151,7 +152,7 @@ export default function ESSLeaveApplyPage() {
               >
                 <option value="">Select leave type</option>
                 {leaveTypes.map((t) => <option key={t.id} value={t.leaveTypeDesc}>{t.leaveTypeDesc}</option>)}
-              </select>
+              </Dropdown>
               {summary && bucketOf(leaveType) && bucketOf(leaveType) !== "lop" && (() => {
                 const b = bucketOf(leaveType)!; const left = summary.balance[b] - summary.pending[b];
                 return (
@@ -166,7 +167,7 @@ export default function ESSLeaveApplyPage() {
             {compOffs.length > 0 && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Spend a Comp-Off Credit (optional)</label>
-                <select
+                <Dropdown
                   value={compOffId}
                   onChange={(e) => setCompOffId(e.target.value)}
                   className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-orange-600 focus:border-transparent outline-none transition-shadow text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-900"
@@ -175,7 +176,7 @@ export default function ESSLeaveApplyPage() {
                   {compOffs.map((c) => (
                     <option key={c.id} value={c.id}>Earned {c.earnedDate?.slice(0, 10)} — {c.reason}</option>
                   ))}
-                </select>
+                </Dropdown>
                 {compOffId && <p className="text-xs text-gray-400 mt-1">This request will be paid time off, spending the selected Comp-Off credit instead of your leave balance.</p>}
               </div>
             )}

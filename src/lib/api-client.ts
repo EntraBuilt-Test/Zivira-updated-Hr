@@ -585,6 +585,55 @@ export const apiClient = {
   updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null; parentVacancyId: string | null }>) =>
     request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // HR Options > Remove Dummy Data
+  dummyData: () => request<{ employees: DummyEmployee[]; realEmployeesUnderThem: { employeeCode: string; name: string; reportingManager: string }[] }>("/company/dummy-data"),
+  removeDummyData: (codes: string[]) =>
+    request<{ codes: string[]; removed: { collection: string; records: number }[]; total: number; realEmployeesUnlinked: number }>("/company/dummy-data/remove", { method: "POST", body: JSON.stringify({ codes, confirm: "REMOVE" }) }),
+  // DCR reports (same as Admin > Activity Reports > DCR)
+  dcrView(params: { employeeCode: string; month?: string; mode: DcrViewMode; date?: string; onlyVacantManagers?: boolean }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode, mode: params.mode });
+    if (params.month) qs.set("month", params.month);
+    if (params.date) qs.set("date", params.date);
+    if (params.onlyVacantManagers) qs.set("onlyVacantManagers", "true");
+    return request<DcrViewResult | null>(`/company/reports/dcr-view?${qs.toString()}`);
+  },
+  dcrStatus(params: { employeeCode: string; month?: string; fromDate?: string; toDate?: string; periodwise?: boolean; detailed?: boolean; withVacants?: boolean; onlyManagers?: boolean }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode });
+    if (params.month) qs.set("month", params.month);
+    if (params.fromDate) qs.set("fromDate", params.fromDate);
+    if (params.toDate) qs.set("toDate", params.toDate);
+    if (params.periodwise) qs.set("periodwise", "true");
+    if (params.detailed) qs.set("detailed", "true");
+    if (params.withVacants) qs.set("withVacants", "true");
+    if (params.onlyManagers) qs.set("onlyManagers", "true");
+    return request<DcrStatusResult | null>(`/company/reports/dcr-status?${qs.toString()}`);
+  },
+
+  // Round 35 -- 7 more DCR legacy-parity reports.
+  dcrNotApproved(params: { month: string }) {
+    const qs = new URLSearchParams({ month: params.month });
+    return request<DcrNotApprovedRow[]>(`/company/reports/dcr-not-approved?${qs.toString()}`);
+  },
+  dcrNotSubmitted(params: { employeeCode: string; month: string }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode, month: params.month });
+    return request<DcrNotSubmittedRow[]>(`/company/reports/dcr-not-submitted?${qs.toString()}`);
+  },
+  dcrCountModewise(params: { employeeCode: string; month: string; mode: "countwise" | "datewise" }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode, month: params.month, mode: params.mode });
+    return request<{ mode: string; rows: DcrCountModewiseRow[]; channelDataUnsupported?: boolean }>(`/company/reports/dcr-count-modewise?${qs.toString()}`);
+  },
+  dcrRejectApprove(params: { month: string }) {
+    const qs = new URLSearchParams({ month: params.month });
+    return request<DcrRejectApproveRow[]>(`/company/reports/dcr-reject-approve?${qs.toString()}`);
+  },
+  dcrTimeStatus(params: { employeeCode: string; month: string }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode, month: params.month });
+    return request<DcrTimeStatusRow[]>(`/company/reports/dcr-time-status?${qs.toString()}`);
+  },
+  dcrCheckinCheckout(params: { employeeCode: string; month: string; mode: string }) {
+    const qs = new URLSearchParams({ employeeCode: params.employeeCode, month: params.month, mode: params.mode });
+    return request<{ mode: string; rows: DcrCheckinCheckoutRow[]; unsupported?: boolean; reason?: string }>(`/company/reports/dcr-checkin-checkout?${qs.toString()}`);
+  },
   // Employee Profile tabs (Personal / Job / Pay & Benefits / Statutory)
   employeeProfile: (employeeCode: string) =>
     request<{ profile: Record<string, unknown>; updatedAt: string | null; onboarding: Record<string, unknown> }>(`/company/employees/${encodeURIComponent(employeeCode)}/profile`),
@@ -843,3 +892,95 @@ export const apiClient = {
   // Phase 2 "Comp-Off" item — own balance only.
   essCompOffs: () => request<CompOff[]>("/ess/comp-offs")
 };
+
+// ---- DCR reports (copied from Admin > Activity Reports > DCR, Dec 2026) ----
+export type DcrViewMode =
+  | "all-doctors" | "dcr-dates" | "all-remarks" | "detailed"
+  | "listed-doctor-remarks" | "not-approved-dates" | "tp-my-day-plan"
+  | "rcpa-view" | "reminder-calls";
+
+export type DcrViewDatePickerRow = {
+  employeeCode: string;
+  doctorName: string;
+  visitDate: string;
+  callSession: string;
+  status: string;
+  notes: string;
+};
+export type DcrViewRcpaRow = { employeeCode: string; fieldForceName: string; doctorName: string; chemistName: string; ourProduct: string; ourQty: number; competitorProduct: string; competitorQty: number; visitDate: string };
+export type DcrViewReminderRow = { employeeCode: string; fieldForceName: string; doctorName: string; visitDate: string; followUpDate: string; callSession: string; status: string; notes: string };
+export type DcrViewRemarkRow = { date: string; remarks: string };
+export type DcrViewDetailedDay = {
+  date: string;
+  submitted: boolean;
+  territory?: string;
+  startTime?: string;
+  endTime?: string;
+  workType?: string;
+  listedDrMet?: number;
+  listedDrPob?: number;
+  chemistMet?: number;
+  chemistPob?: number;
+  stockistMet?: number;
+  nonListedDrMet?: number;
+};
+export type DcrViewDoctorRow = { employeeCode: string; doctorName: string; count: number };
+export type DcrViewResult = {
+  mode: DcrViewMode;
+  needsDate?: boolean;
+  rows?: (DcrViewDatePickerRow | DcrViewRemarkRow | DcrViewDoctorRow | DcrViewRcpaRow | DcrViewReminderRow)[];
+  days?: DcrViewDetailedDay[];
+  employee?: { name: string; designation: string; hq: string } | null;
+  pobIsApproximated?: boolean;
+  nonListedUnsupported?: boolean;
+  stockistUnsupported?: boolean;
+  totals?: { submittedDays: number; listedDrMet: number; chemistMet: number; avgListedDrMetPerSubmittedDay: number };
+};
+
+export type DcrStatusDay = { day: number; code: string; sd?: number | null; drs?: number | null };
+export type DcrStatusRow = {
+  employeeCode: string;
+  name: string;
+  designation: string;
+  hq: string;
+  joinDate: string | null;
+  perDay: DcrStatusDay[];
+  noOfDaysPresent: number;
+};
+export type DcrStatusResult = {
+  rows: DcrStatusRow[];
+  days: number[];
+  detailed: boolean;
+  periodwise: boolean;
+  rangeStart: string;
+  rangeEnd: string;
+  unsupportedCodes: string[];
+  legend?: { code: string; name: string; category?: string }[];
+};
+export type DcrNotApprovedRow = { fieldForceName: string; region: string; pendingDates: string; approvalBy: string };
+
+export type DcrNotSubmittedRow = { day: number; expected: string };
+export type DcrCountModewiseChannel = { date: string; count: number };
+export type DcrCountModewiseRow = {
+  employeeCode: string; name: string; hq: string; designation: string;
+  desktop: DcrCountModewiseChannel; mobile: DcrCountModewiseChannel; apps: DcrCountModewiseChannel;
+  edetailing: DcrCountModewiseChannel; others: DcrCountModewiseChannel; iosEdet: DcrCountModewiseChannel;
+};
+
+export type DcrRejectApproveRow = {
+  fieldForceName: string; hq: string; designation: string; mode: "Approve" | "Reject";
+  actionDate: string | null; workType: string; reason: string; actedAt: string | null; actedBy?: string; actedByRole?: string; label?: string;
+};
+
+export type DcrTimeStatusDay = {
+  day: number; workType: string; startTime: string; closeTime: string; duration: string;
+  drCall: string; chemistCall: string; filledDate: string;
+};
+export type DcrTimeStatusRow = {
+  employeeCode: string; name: string; designation: string; hq: string; joinDate: string | null;
+  perDay: DcrTimeStatusDay[];
+};
+
+export type DcrCheckinCheckoutRow = { date: string; name: string; checkIn: string; checkOut: string };
+
+export type DummyEmployee = { employeeCode: string; name: string; designation: string; territory: string; division: string; status: string; codePending: boolean; reportingManager: string | null; records: number };

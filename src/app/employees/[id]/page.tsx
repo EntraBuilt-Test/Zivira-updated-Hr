@@ -267,8 +267,12 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
               <p className="font-medium text-gray-900 dark:text-gray-100">{employee.reportingManager ?? "—"}</p>
             </div>
             <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Territory</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Headquarters</p>
               <p className="font-medium text-gray-900 dark:text-gray-100">{employee.territory}</p>
+            </div>
+            <div>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Employee Status</p>
+              <p className="font-medium text-gray-900 dark:text-gray-100">{({ PROBATION: "Probation", TRAINEE: "Trainee", CONFIRMED: "Confirmed" } as Record<string, string>)[String(employee.employmentStatus ?? "")] ?? "—"}</p>
             </div>
             <div>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">Driving License</p>

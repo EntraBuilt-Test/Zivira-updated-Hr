@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { apiClient, type HrDashboard, type Employee, type LeaveApplication, type Onboarding } from "@/lib/api-client";
+import { apiClient, type HrDashboard, type Employee, type LeaveApplication, type Onboarding, type OrgVacancy } from "@/lib/api-client";
+import { DaysToRemember, DivisionRegionPie, WorkforceSplit, useWorkforce, DIVISIONS } from "@/components/DashboardExtras";
 
 function initials(name: string) {
   return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase() || "?";
@@ -14,6 +15,7 @@ export default function AdminDashboardPage() {
   const [pendingLeave, setPendingLeave] = useState<LeaveApplication[]>([]);
   const [onboardingRows, setOnboardingRows] = useState<Onboarding[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [vacancies, setVacancies] = useState<OrgVacancy[]>([]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -31,21 +33,9 @@ export default function AdminDashboardPage() {
       })
       .catch(() => {})
       .finally(() => setIsLoading(false));
+    apiClient.orgChart().then((r) => setVacancies(r.data.vacancies)).catch(() => setVacancies([]));
   }, []);
-
-  const deptCounts = employees.reduce<Record<string, number>>((acc, e) => {
-    const key = e.division || "Unassigned";
-    acc[key] = (acc[key] ?? 0) + 1;
-    return acc;
-  }, {});
-
-  const totalEmployees = stats?.totalEmployees || 0;
-  
-  // Custom chart calculation
-  const getDeptWidth = (count: number) => {
-    if (totalEmployees === 0) return 0;
-    return (count / totalEmployees) * 100;
-  };
+  const wf = useWorkforce(employees, vacancies);
 
   const attendanceTotal = (stats?.presentToday ?? 0) + (stats?.absentOrLeaveToday ?? 0);
   const attendancePct = attendanceTotal > 0 ? ((stats?.presentToday ?? 0) / attendanceTotal) * 100 : 0;
@@ -69,17 +59,11 @@ export default function AdminDashboardPage() {
               </span>
             </div>
             <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight">
-              Welcome back&nbsp;<span className="inline-block animate-bounce">👋</span>
+              Welcome back
             </h1>
             <p className="font-body-md text-body-md text-on-surface-variant">
               Real-time workforce health, active pipelines, and statutory compliance status for today.
             </p>
-          </div>
-          <div className="flex items-center gap-space-sm flex-wrap">
-            <Link href="/payroll/run" className="flex items-center gap-space-xs px-5 py-2.5 rounded-lg bg-gradient-to-r from-primary-container to-primary text-on-primary font-label-lg text-label-lg shadow-md hover:shadow-lg hover:brightness-105 active:scale-[0.98] transition-all">
-              <span className="material-symbols-outlined text-[20px]">bolt</span>
-              <span>Run Payroll</span>
-            </Link>
           </div>
         </div>
       </div>
@@ -106,12 +90,37 @@ export default function AdminDashboardPage() {
           </div>
           <div className="mt-space-md pt-space-sm bg-surface-container-low/60 rounded-lg p-2.5 flex items-center justify-between">
             <div className="flex flex-col">
-              <span className="font-label-md text-label-md text-on-surface font-semibold">{totalEmployees} Active</span>
+              <span className="font-label-md text-label-md text-on-surface font-semibold">{stats?.totalEmployees ?? 0} Active</span>
             </div>
           </div>
         </div>
 
-        {/* Card 2: Today's Attendance */}
+        {/* Card 2: Vacancies (VACANT posts in the Organogram) */}
+        <Link href="/organogram" className="relative overflow-hidden rounded-xl bg-surface-container-lowest p-space-lg shadow-sm hover:shadow-md transition-all group flex flex-col justify-between">
+          <div className="absolute top-0 left-0 bottom-0 w-1.5" style={{ background: "#b91c1c" }}></div>
+          <div className="flex items-start justify-between">
+            <div>
+              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Vacancies</span>
+              <div className="flex items-baseline gap-space-xs mt-1">
+                <span className="font-metric-xl text-metric-xl text-on-surface font-bold">{isLoading ? "…" : vacancies.length}</span>
+                <span className="font-label-md text-label-md font-semibold" style={{ color: "#b91c1c" }}>Open posts</span>
+              </div>
+            </div>
+            <div className="p-2 rounded-lg" style={{ background: "#fee2e2", color: "#b91c1c" }}>
+              <span className="material-symbols-outlined text-[20px]">person_search</span>
+            </div>
+          </div>
+          <div className="mt-space-md grid grid-cols-3 gap-2">
+            {DIVISIONS.map((d) => (
+              <div key={d.key} className="bg-surface-container px-2 py-1.5 rounded-lg flex items-center justify-between">
+                <span className="font-body-sm text-body-sm text-on-surface">{d.label}</span>
+                <span className="font-label-md text-label-md font-bold" style={{ color: d.color }}>{wf.vacant.filter((v) => v.div === d.key).length}</span>
+              </div>
+            ))}
+          </div>
+        </Link>
+
+        {/* Card 3: Today's Attendance */}
         <div className="relative overflow-hidden rounded-xl bg-surface-container-lowest p-space-lg shadow-sm hover:shadow-md transition-all group flex flex-col justify-between">
           <div className="absolute top-0 left-0 bottom-0 w-1.5 bg-secondary"></div>
           <div className="flex items-start justify-between">
@@ -136,38 +145,12 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Card 3: Payroll Cycle */}
-        <div className="relative overflow-hidden rounded-xl bg-surface-container-lowest p-space-lg shadow-sm hover:shadow-md transition-all group flex flex-col justify-between">
-          <div className="absolute top-0 left-0 bottom-0 w-1.5 bg-tertiary"></div>
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Payroll Rows</span>
-              <div className="flex items-baseline gap-space-xs mt-1">
-                <span className="font-metric-xl text-metric-xl text-on-surface font-bold">{isLoading ? "…" : stats?.payrollRowsGenerated ?? 0}</span>
-                <span className="font-label-md text-label-md text-on-surface-variant">Generated</span>
-              </div>
-            </div>
-            {stats?.payrollLocked && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-md text-label-md font-semibold">
-                <span className="material-symbols-outlined text-[14px]">lock</span>
-                Locked
-              </span>
-            )}
-          </div>
-          <div className="mt-space-md flex items-center justify-between bg-surface-container-low/60 rounded-lg p-2">
-            <span className="font-body-sm text-body-sm text-on-surface flex items-center gap-1">
-              <span className="material-symbols-outlined text-[16px] text-tertiary">calendar_clock</span>
-              For Month: {stats?.payrollMonth ?? "—"}
-            </span>
-          </div>
-        </div>
-
         {/* Card 4: Action Required */}
         <div className="relative overflow-hidden rounded-xl bg-surface-container-lowest p-space-lg shadow-sm hover:shadow-md transition-all group flex flex-col justify-between">
           <div className="absolute top-0 left-0 bottom-0 w-1.5 bg-error"></div>
           <div className="flex items-start justify-between">
             <div>
-              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Attention Queue</span>
+              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase tracking-wider">Approval Pending</span>
               <div className="flex items-baseline gap-space-xs mt-1">
                 <span className="font-metric-xl text-metric-xl text-on-surface font-bold">{isLoading ? "…" : (stats?.pendingLeaveApprovals ?? 0) + (stats?.pendingOnboarding ?? 0)}</span>
                 <span className="font-label-md text-label-md text-error font-semibold">Tasks pending</span>
@@ -189,6 +172,8 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       </div>
+
+      <DaysToRemember employees={employees} />
 
       {/* Main Content 2-Column Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
@@ -309,43 +294,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Department Distribution */}
-          <div className="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm flex flex-col gap-space-md">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-space-xs">
-                <span className="material-symbols-outlined text-tertiary text-[20px]">pie_chart</span>
-                <h2 className="font-headline-sm text-headline-sm text-on-surface">Workforce Distribution</h2>
-              </div>
-            </div>
-            
-            <div className="flex flex-col gap-2">
-              <div className="w-full h-3.5 rounded-full overflow-hidden flex shadow-inner bg-surface-container-high">
-                {Object.entries(deptCounts).map(([dept, count], idx) => {
-                  const colors = ['bg-primary-container', 'bg-tertiary', 'bg-secondary', 'bg-primary-fixed-dim', 'bg-error', 'bg-tertiary-fixed'];
-                  const color = colors[idx % colors.length];
-                  const width = `${getDeptWidth(count)}%`;
-                  return (
-                    <div key={dept} className={`${color} h-full transition-all`} style={{ width }} title={`${dept}: ${count}`}></div>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-sm pt-2">
-                {Object.entries(deptCounts).map(([dept, count], idx) => {
-                   const colors = ['bg-primary-container', 'bg-tertiary', 'bg-secondary', 'bg-primary-fixed-dim', 'bg-error', 'bg-tertiary-fixed'];
-                   const color = colors[idx % colors.length];
-                   return (
-                    <div key={dept} className="flex flex-col">
-                      <div className="flex items-center gap-1.5 font-label-md text-label-md text-on-surface">
-                        <span className={`w-2.5 h-2.5 rounded-sm ${color}`}></span>
-                        <span className="truncate" title={dept}>{dept}</span>
-                      </div>
-                      <span className="font-body-sm text-body-sm text-on-surface-variant pl-4">{count} members</span>
-                    </div>
-                   );
-                })}
-              </div>
-            </div>
-          </div>
+          <WorkforceSplit people={wf.people} vacant={wf.vacant} />
         </div>
 
         {/* RIGHT COLUMN */}
@@ -408,22 +357,7 @@ export default function AdminDashboardPage() {
             )}
           </div>
 
-          <div className="rounded-xl bg-gradient-to-br from-surface-container-lowest to-surface-container-low p-space-lg shadow-sm flex flex-col gap-space-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">Reports</span>
-              <span className="material-symbols-outlined text-[18px] text-tertiary">analytics</span>
-            </div>
-            <div className="flex items-baseline justify-between mt-1">
-              <div>
-                <span className="font-metric-xl text-metric-xl font-bold text-on-surface">Data</span>
-                <span className="font-body-sm text-body-sm text-on-surface-variant block">Access analytics & telemetry</span>
-              </div>
-              <Link href="/reports" className="px-3 py-1.5 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md hover:bg-on-tertiary-fixed-variant transition-colors shadow-sm">
-                View Reports
-              </Link>
-            </div>
-          </div>
-          
+          <DivisionRegionPie people={wf.people} vacant={wf.vacant} />
         </div>
       </div>
     </div>

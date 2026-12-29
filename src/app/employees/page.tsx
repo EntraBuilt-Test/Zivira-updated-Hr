@@ -162,6 +162,58 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   );
 }
 
+// Directory columns: every header has a dropdown (sort + tick the values to show), like Excel.
+const COLS = ["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Mobile", "Employee Status", "Status"] as const;
+type Col = (typeof COLS)[number];
+const tc = (v: string) => v.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
+const codeNum = (c: unknown) => { const m = s(c).match(/(\d+)/); return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER; };
+const showCode = (c: unknown) => s(c).trim().toUpperCase();
+
+function ColMenu({ col, values, selected, sort, x, y, onApply, onSort, onClose }: {
+  col: Col; values: string[]; selected: Set<string> | undefined; sort: { col: Col; dir: 1 | -1 }; x: number; y: number;
+  onApply: (v: Set<string> | undefined) => void; onSort: (dir: 1 | -1) => void; onClose: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const [pick, setPick] = useState<Set<string>>(() => new Set(selected ?? values));
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest("[data-col-btn]")) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  const shown = values.filter((v) => !q || lc(v).includes(lc(q)));
+  const allShown = shown.every((v) => pick.has(v));
+  const item = "block w-full text-left px-4 py-2 text-[13px] hover:bg-gray-100 dark:hover:bg-gray-800";
+  return (
+    <div ref={ref} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 normal-case tracking-normal font-normal text-gray-900 dark:text-gray-100"
+      style={{ position: "fixed", left: Math.min(x, window.innerWidth - 290), top: y, width: 280, zIndex: 95, borderRadius: 6, boxShadow: "0 10px 25px rgba(0,0,0,0.12)", padding: "6px 0" }}>
+      <button type="button" className={item} style={sort.col === col && sort.dir === 1 ? { color: "#f97316", fontWeight: 600 } : undefined} onClick={() => onSort(1)}>↑ Sort {col === "Employee Code" ? "E0001 → last" : "A → Z"}</button>
+      <button type="button" className={item} style={sort.col === col && sort.dir === -1 ? { color: "#f97316", fontWeight: 600 } : undefined} onClick={() => onSort(-1)}>↓ Sort {col === "Employee Code" ? "last → E0001" : "Z → A"}</button>
+      <div className="border-t border-gray-100 dark:border-gray-800 my-1" />
+      <div className="px-3 pb-2"><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${col}...`} className="w-full h-9 px-3 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm focus:outline-none focus:border-orange-500" /></div>
+      <label className="flex items-center gap-2 px-4 py-1.5 text-[13px] font-semibold cursor-pointer">
+        <input type="checkbox" checked={allShown} onChange={() => setPick((p) => { const n = new Set(p); for (const v of shown) { if (allShown) n.delete(v); else n.add(v); } return n; })} />
+        (Select all{q ? " shown" : ""})
+      </label>
+      <div className="overflow-y-auto" style={{ maxHeight: 240 }}>
+        {shown.map((v) => (
+          <label key={v} className="flex items-center gap-2 px-4 py-1.5 text-[13px] cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800">
+            <input type="checkbox" checked={pick.has(v)} onChange={() => setPick((p) => { const n = new Set(p); if (n.has(v)) n.delete(v); else n.add(v); return n; })} />
+            <span className="truncate">{v || "(blank)"}</span>
+          </label>
+        ))}
+        {shown.length === 0 && <div className="px-4 py-2 text-sm text-gray-400">Nothing found</div>}
+      </div>
+      <div className="flex justify-between gap-2 px-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+        <button type="button" className="text-[13px] text-gray-600 hover:underline" onClick={() => { onApply(undefined); onClose(); }}>Clear filter</button>
+        <button type="button" className="text-[13px] font-semibold px-3 py-1 rounded text-white" style={{ background: "#f97316" }}
+          onClick={() => { onApply(pick.size === values.length ? undefined : new Set(pick)); onClose(); }}>Apply</button>
+      </div>
+    </div>
+  );
+}
+
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
@@ -172,6 +224,9 @@ export default function EmployeesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [divisionFilter, setDivisionFilter] = useState("ALL");
+  const [colFilter, setColFilter] = useState<Partial<Record<Col, Set<string>>>>({});
+  const [sort, setSort] = useState<{ col: Col; dir: 1 | -1 }>({ col: "Employee Code", dir: 1 });
+  const [colMenu, setColMenu] = useState<{ col: Col; x: number; y: number } | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [rowMenu, setRowMenu] = useState<{ code: string; top: number; right: number } | null>(null);
 
@@ -264,7 +319,21 @@ export default function EmployeesPage() {
     return best || hqState.get(lc(hq)) || "";
   };
 
-  const rows = useMemo(() => {
+  const colValue = (e: Employee, c: Col): string => {
+    switch (c) {
+      case "Employee Code": return showCode(e.employeeCode);
+      case "Name": return s(e.name);
+      case "Designation": return s(e.designation) || "N/A";
+      case "Division": return tc(s(e.division).trim()) || "N/A";
+      case "HQ": return s(e.territory) || "—";
+      case "Reporting Manager": { const m = byCode.get(s(e.reportingManager)); return m ? `${m.name} (${showCode(m.employeeCode)})` : s(e.reportingManager) || "—"; }
+      case "Mobile": return s(e.phone) || "—";
+      case "Employee Status": return e.employmentStatus ? labelOf(EMPLOYMENT_STATUS, s(e.employmentStatus)) : "—";
+      case "Status": return e.status === "ACTIVE" ? "Active" : "Inactive";
+    }
+  };
+  // rows after the chips / search, before the column filters (the dropdown lists come from these)
+  const baseRows = useMemo(() => {
     const q = lc(search);
     return employees
       .filter((e) => {
@@ -275,15 +344,29 @@ export default function EmployeesPage() {
         if (divisionFilter !== "ALL" && lc(e.division) !== lc(divisionFilter)) return false;
         if (!q) return true;
         return [e.employeeCode, e.name, e.designation, e.territory, e.division, e.phone, e.email, e.department].some((v) => lc(v).includes(q));
-      })
-      .sort((a, b) => s(a.name).localeCompare(s(b.name)));
+      });
   }, [employees, search, statusFilter, divisionFilter]);
+  const rows = useMemo(() => {
+    const active = (Object.entries(colFilter) as [Col, Set<string>][]).filter(([, v]) => v);
+    const list = baseRows.filter((e) => active.every(([c, set]) => set.has(colValue(e, c))));
+    const cmp = (a: Employee, b: Employee) => {
+      if (sort.col === "Employee Code") return (codeNum(a.employeeCode) - codeNum(b.employeeCode) || showCode(a.employeeCode).localeCompare(showCode(b.employeeCode))) * sort.dir;
+      return colValue(a, sort.col).localeCompare(colValue(b, sort.col), undefined, { numeric: true }) * sort.dir;
+    };
+    return list.slice().sort(cmp);
+  }, [baseRows, colFilter, sort, byCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const colValues = (c: Col) => {
+    // values of this column among rows that pass the OTHER column filters
+    const others = (Object.entries(colFilter) as [Col, Set<string>][]).filter(([k, v]) => v && k !== c);
+    const vals = new Set(baseRows.filter((e) => others.every(([k, set]) => set.has(colValue(e, k)))).map((e) => colValue(e, c)));
+    return Array.from(vals).sort((a, b) => (c === "Employee Code" ? codeNum(a) - codeNum(b) : a.localeCompare(b, undefined, { numeric: true })));
+  };
+  const filteredCols = (Object.entries(colFilter) as [Col, Set<string> | undefined][]).filter(([, v]) => v).length;
   const countBy = (st: string) => employees.filter((e) => e.status === "ACTIVE" && s(e.employmentStatus) === st).length;
   const activeCount = employees.filter((e) => e.status === "ACTIVE").length;
   const thisMonth = new Date().toISOString().slice(0, 7);
   const joinedThisMonth = employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === thisMonth).length;
   // Divisions / states of ACTIVE employees, one entry per name whatever the letter case (ZIVIRA = zivira = Zivira).
-  const tc = (v: string) => v.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
   const activeEmps = employees.filter((e) => e.status === "ACTIVE");
   const divisionList = Array.from(new Set(activeEmps.map((e) => tc(s(e.division).trim())).filter(Boolean))).sort();
   const stateList = Array.from(new Set(activeEmps.map((e) => tc(regionOf(e).trim())).filter(Boolean)));
@@ -516,13 +599,13 @@ export default function EmployeesPage() {
         </div>
 
         {/* Quick Stat & Telemetry Ribbon */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
           <div className="relative bg-surface-container-lowest p-space-lg rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary-container"></div>
             <div className="flex items-start justify-between">
               <div className="flex flex-col">
                 <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">
-                  Total Personnel
+                  Total Employee
                 </span>
                 <span className="font-metric-xl text-metric-xl text-on-surface mt-1">
                   {employees.length}
@@ -539,52 +622,6 @@ export default function EmployeesPage() {
               <span className="inline-flex items-center gap-0.5 font-label-md text-label-md text-secondary bg-secondary-container/30 px-2 py-0.5 rounded-full">
                 <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
                 {employees.filter((e) => typeof e.joinDate === "string" && e.joinDate.slice(0, 7) === new Date().toISOString().slice(0, 7)).length} joined this month
-              </span>
-            </div>
-          </div>
-          <div className="relative bg-surface-container-lowest p-space-lg rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-tertiary"></div>
-            <div className="flex items-start justify-between">
-              <div className="flex flex-col">
-                <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">
-                  Organization Spread
-                </span>
-                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">
-                  {divisionList.length} Divisions
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-tertiary-fixed flex items-center justify-center text-tertiary">
-                <span className="material-symbols-outlined text-[22px]">domain</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between mt-space-md pt-space-xs">
-              <span className="font-body-sm text-body-sm text-on-surface-variant">
-                {stateList.slice(0, 4).join(", ") || "—"}
-              </span>
-              <span className="font-label-md text-label-md text-tertiary bg-tertiary-fixed/60 px-2 py-0.5 rounded-full">
-                {stateList.length} States
-              </span>
-            </div>
-          </div>
-          <div className="relative bg-surface-container-lowest p-space-lg rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between overflow-hidden">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-secondary"></div>
-            <div className="flex items-start justify-between">
-              <div className="flex flex-col">
-                <span className="font-label-xs-caps text-label-xs-caps text-on-surface-variant uppercase">
-                  Today's Presence
-                </span>
-                <span className="font-metric-xl text-metric-xl text-on-surface mt-1">—</span>
-              </div>
-              <div className="w-10 h-10 rounded-lg bg-secondary-fixed/50 flex items-center justify-center text-secondary">
-                <span className="material-symbols-outlined text-[22px]">how_to_reg</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between mt-space-md pt-space-xs">
-              <span className="font-body-sm text-body-sm text-on-surface-variant">
-                See Attendance screen
-              </span>
-              <span className="font-label-md text-label-md text-error bg-error-container/40 text-on-error-container px-2 py-0.5 rounded-full">
-                Live
               </span>
             </div>
           </div>
@@ -654,7 +691,7 @@ export default function EmployeesPage() {
         <div className="flex items-center justify-between pt-space-xs overflow-x-auto">
           <div className="flex items-center gap-1.5">
             <button type="button" onClick={() => setStatusFilter("ALL")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ALL" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
-              All Personnel ({employees.length})
+              Overall ({employees.length})
             </button>
             <button type="button" onClick={() => setStatusFilter("ACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md transition-colors ${statusFilter === "ACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Active ({activeCount})
@@ -676,7 +713,8 @@ export default function EmployeesPage() {
             </button>
           </div>
           <div className="hidden md:flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md">
-            <span>{rows.length} shown · Sorted by Name (A-Z)</span>
+            {filteredCols > 0 && <button type="button" onClick={() => setColFilter({})} className="underline" style={{ color: "#f97316" }}>Clear column filters ({filteredCols})</button>}
+            <span>{rows.length} shown · Sorted by {sort.col}{sort.col === "Employee Code" ? (sort.dir === 1 ? " (E0001 → last)" : " (last → E0001)") : sort.dir === 1 ? " (A-Z)" : " (Z-A)"}</span>
           </div>
         </div>
       </section>
@@ -686,9 +724,20 @@ export default function EmployeesPage() {
           <table className="w-full text-left text-on-surface">
             <thead className="bg-surface-container-low/70 text-on-surface-variant font-label-xs-caps text-label-xs-caps uppercase tracking-wider sticky top-0 z-10 backdrop-blur-md">
               <tr>
-                {["Employee Code", "Name", "Designation", "Division", "HQ", "Reporting Manager", "Mobile", "Employee Status", "Status"].map((h, i) => (
-                  <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">{h}</th>
-                ))}
+                {COLS.map((h, i) => {
+                  const on = !!colFilter[h] || sort.col === h;
+                  return (
+                    <th key={h} className={`py-3.5 whitespace-nowrap ${i === 0 ? "pl-space-lg pr-space-md" : "px-space-md"}`} scope="col">
+                      <button type="button" data-col-btn className="inline-flex items-center gap-1 uppercase hover:text-orange-600" style={on ? { color: "#f97316" } : undefined}
+                        onClick={(ev) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); setColMenu((m) => (m?.col === h ? null : { col: h, x: r.left, y: r.bottom + 6 })); }}>
+                        {h}
+                        {colFilter[h] ? <span className="material-symbols-outlined text-[15px]">filter_alt</span> : null}
+                        {sort.col === h ? <span className="text-[11px]">{sort.dir === 1 ? "↑" : "↓"}</span> : null}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9" /></svg>
+                      </button>
+                    </th>
+                  );
+                })}
                 <th className="py-3.5 pr-space-lg pl-space-md text-right whitespace-nowrap" scope="col">Actions</th>
               </tr>
             </thead>
@@ -701,7 +750,7 @@ export default function EmployeesPage() {
                 rows.map((emp) => (
                   <tr key={emp.id || s(emp.employeeCode)} className="hover:bg-surface-container-low/50 transition-colors group border-b border-surface-container-high last:border-b-0">
                     <td className="py-3.5 pl-space-lg pr-space-md whitespace-nowrap">
-                      <span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">#{emp.employeeCode}</span>
+                      <span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">{showCode(emp.employeeCode)}</span>
                       {emp.codePending ? <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#fef3c7", color: "#92400e" }}>Code pending</span> : null}
                     </td>
                     <td className="py-3.5 px-space-md">
@@ -727,7 +776,7 @@ export default function EmployeesPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.territory) || "—"}</td>
-                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{managerName(emp.reportingManager)}</td>
+                    <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{colValue(emp, "Reporting Manager")}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{s(emp.phone) || "—"}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap text-sm">{emp.employmentStatus ? labelOf(EMPLOYMENT_STATUS, s(emp.employmentStatus)) : "—"}</td>
                     <td className="py-3.5 px-space-md whitespace-nowrap">
@@ -763,6 +812,11 @@ export default function EmployeesPage() {
           </table>
         </div>
       </section>
+
+      {colMenu && (
+        <ColMenu key={colMenu.col} col={colMenu.col} values={colValues(colMenu.col)} selected={colFilter[colMenu.col]} sort={sort} x={colMenu.x} y={colMenu.y}
+          onApply={(v) => setColFilter((f) => ({ ...f, [colMenu.col]: v }))} onSort={(dir) => { setSort({ col: colMenu.col, dir }); setColMenu(null); }} onClose={() => setColMenu(null)} />
+      )}
 
       {rowMenu && (() => {
         const emp = byCode.get(rowMenu.code);

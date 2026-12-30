@@ -586,7 +586,7 @@ export const apiClient = {
     request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
   // HR Options > Remove Dummy Data
-  dummyData: () => request<{ employees: DummyEmployee[]; realEmployeesUnderThem: { employeeCode: string; name: string; reportingManager: string }[] }>("/company/dummy-data"),
+  dummyData: () => request<{ employees: DummyEmployee[]; countsPartial?: boolean; realEmployeesUnderThem: { employeeCode: string; name: string; reportingManager: string }[] }>("/company/dummy-data"),
   removeDummyData: (codes: string[]) =>
     request<{ codes: string[]; removed: { collection: string; records: number }[]; total: number; realEmployeesUnlinked: number }>("/company/dummy-data/remove", { method: "POST", body: JSON.stringify({ codes, confirm: "REMOVE" }) }),
   // DCR reports (same as Admin > Activity Reports > DCR)

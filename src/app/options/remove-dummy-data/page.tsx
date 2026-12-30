@@ -16,10 +16,11 @@ export default function RemoveDummyDataPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ total: number; removed: { collection: string; records: number }[]; codes: string[]; realEmployeesUnlinked: number } | null>(null);
   const [error, setError] = useState("");
+  const [partial, setPartial] = useState(false);
 
   const load = () => {
     setRows(null); setError("");
-    apiClient.dummyData().then((r) => { setRows(r.data.employees); setUnder(r.data.realEmployeesUnderThem); setPick(new Set(r.data.employees.map((e) => e.employeeCode))); })
+    apiClient.dummyData().then((r) => { setRows(r.data.employees); setPartial(!!r.data.countsPartial); setUnder(r.data.realEmployeesUnderThem); setPick(new Set(r.data.employees.map((e) => e.employeeCode))); })
       .catch((e) => setError(e instanceof Error ? e.message : "Unable to load"));
   };
   useEffect(() => { load(); }, []);
@@ -54,7 +55,7 @@ export default function RemoveDummyDataPage() {
         </div>
       )}
       <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden">
-        {rows === null ? <p className="p-6 text-center text-gray-400">Checking...</p> : all.length === 0 ? <p className="p-6 text-center text-gray-500">No dummy employees found - every employee has an E-style code.</p> : (
+        {rows === null ? <p className="p-6 text-center text-gray-400 flex items-center justify-center gap-2"><span className="w-4 h-4 rounded-full border-2 border-gray-300 border-t-orange-600 animate-spin" />Checking all records... (up to 15 seconds)</p> : all.length === 0 ? <p className="p-6 text-center text-gray-500">No dummy employees found - every employee has an E-style code.</p> : (
           <table className="w-full text-sm">
             <thead className="bg-surface-container-low text-left text-[12px] uppercase text-on-surface-variant">
               <tr>
@@ -78,6 +79,7 @@ export default function RemoveDummyDataPage() {
           </table>
         )}
       </div>
+      {partial && <p className="text-[12px] text-gray-500">Some record counts could not be finished in time - they may be higher. Removing still deletes everything under the code.</p>}
       {under.length > 0 && (
         <p className="text-sm rounded-lg px-4 py-2" style={{ background: "#fff7ed", border: "1px solid #fdba74", color: "#9a3412" }}>
           {under.length} real employee(s) report to a dummy manager ({under.slice(0, 5).map((u) => `${u.name} → ${u.reportingManager}`).join(", ")}{under.length > 5 ? "..." : ""}). They will have no manager after removal.

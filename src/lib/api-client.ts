@@ -587,6 +587,8 @@ export const apiClient = {
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
   // Payroll > Verify > Salary Statement (greytHR Quick Statement) + this month vs previous summary
   payrollStatement: (month: string) => request<{ summary: SalaryStatementSummary; rows: SalaryStatementRow[] }>(`/company/payroll/statement?month=${encodeURIComponent(month)}`),
+  // codes with a salary (CTC) loaded - Employee Directory "No CTC" chip
+  employeesWithCtc: () => request<{ codes: string[] }>("/company/employees-with-ctc"),
   // HR Options > Remove Dummy Data
   dummyData: () => request<{ employees: DummyEmployee[]; countsPartial?: boolean; realEmployeesUnderThem: { employeeCode: string; name: string; reportingManager: string }[] }>("/company/dummy-data"),
   removeDummyData: (codes: string[]) =>

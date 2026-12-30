@@ -255,8 +255,11 @@ export default function EmployeesPage() {
   const [pwError, setPwError] = useState("");
   const [loginInfo, setLoginInfo] = useState<{ name: string; username: string; password: string; created: boolean; app?: string; appUrl?: string; mailOk?: boolean; mailTo?: string; mailError?: string; onboardingId?: string } | null>(null);
 
+  // codes that have a salary (CTC) loaded - for the "No CTC" chip
+  const [ctcCodes, setCtcCodes] = useState<Set<string> | null>(null);
   async function load() {
     setLoading(true); setError("");
+    apiClient.employeesWithCtc().then((r) => setCtcCodes(new Set(r.data.codes))).catch(() => setCtcCodes(null));
     try { const res = await apiClient.employees(); setEmployees(res.data); }
     catch (e) { setError(e instanceof Error ? e.message : "Unable to load employees"); }
     finally { setLoading(false); }
@@ -349,11 +352,12 @@ export default function EmployeesPage() {
         if (statusFilter === "INACTIVE" && e.status === "ACTIVE") return false;
         if (["PROBATION", "TRAINEE", "CONFIRMED"].includes(statusFilter) && (e.status !== "ACTIVE" || s(e.employmentStatus) !== statusFilter)) return false;
         if (statusFilter === "OFFICE" && !(e.status === "ACTIVE" && e.officeStaff)) return false;
+        if (statusFilter === "NOCTC" && !(e.status === "ACTIVE" && ctcCodes && !ctcCodes.has(s(e.employeeCode).toUpperCase()))) return false;
         if (divisionFilter !== "ALL" && lc(e.division) !== lc(divisionFilter)) return false;
         if (!q) return true;
         return [e.employeeCode, e.name, e.designation, e.territory, e.division, e.phone, e.email, e.department].some((v) => lc(v).includes(q));
       });
-  }, [employees, search, statusFilter, divisionFilter]);
+  }, [employees, search, statusFilter, divisionFilter, ctcCodes]);
   const rows = useMemo(() => {
     const active = (Object.entries(colFilter) as [Col, Set<string>][]).filter(([, v]) => v);
     const list = baseRows.filter((e) => active.every(([c, set]) => set.has(colValue(e, c))));
@@ -716,6 +720,13 @@ export default function EmployeesPage() {
             <button type="button" onClick={() => setStatusFilter("OFFICE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "OFFICE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Office staff ({employees.filter((e) => e.status === "ACTIVE" && e.officeStaff).length})
             </button>
+            {ctcCodes && (
+              <button type="button" onClick={() => setStatusFilter("NOCTC")} title="Active employees with no salary (CTC) loaded - payroll skips them"
+                className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "NOCTC" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}
+                style={statusFilter === "NOCTC" ? undefined : { color: "#b91c1c" }}>
+                No CTC ({employees.filter((e) => e.status === "ACTIVE" && !ctcCodes.has(s(e.employeeCode).toUpperCase())).length})
+              </button>
+            )}
             <button type="button" onClick={() => setStatusFilter("INACTIVE")} className={`px-3.5 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${statusFilter === "INACTIVE" ? "bg-primary-container text-on-primary shadow-xs" : "bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
               Resigned / Inactive ({employees.length - activeCount})
             </button>
@@ -770,6 +781,7 @@ export default function EmployeesPage() {
                     <td className="py-3.5 pl-space-lg pr-space-md whitespace-nowrap">
                       <span className="px-2 py-1 rounded font-label-md text-label-md bg-surface-container text-on-surface-variant font-mono">{showCode(emp.employeeCode)}</span>
                       {emp.codePending ? <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#fef3c7", color: "#92400e" }}>Code pending</span> : null}
+                      {ctcCodes && emp.status === "ACTIVE" && !ctcCodes.has(s(emp.employeeCode).toUpperCase()) ? <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full" style={{ background: "#fee2e2", color: "#b91c1c" }} title="No salary (CTC) loaded - upload it in Bulk Upload > CTC / Salary">No CTC</span> : null}
                     </td>
                     <td className="py-3.5 px-space-md">
                       <div className="flex items-center gap-space-md">

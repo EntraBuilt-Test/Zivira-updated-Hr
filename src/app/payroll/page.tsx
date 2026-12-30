@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { apiClient, type Employee, type PayrollOverview, type PayrollPerson } from "@/lib/api-client";
+import { apiClient, type Employee, type PayrollOverview, type PayrollPerson, type SalaryStatementSummary } from "@/lib/api-client";
 import { PayrollNav } from "@/components/PayrollNav";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -126,6 +126,7 @@ export default function PayrollOverviewPage() {
   // Process Payroll progress: running (with seconds) -> done / failed message that stays until closed
   const [proc, setProc] = useState<{ state: "running" | "done" | "failed"; text: string; started: number } | null>(null);
   const [tick, setTick] = useState(0);
+  const [doneSummary, setDoneSummary] = useState<SalaryStatementSummary | null>(null);
   useEffect(() => { if (proc?.state !== "running") return; const id = setInterval(() => setTick((n) => n + 1), 1000); return () => clearInterval(id); }, [proc?.state]);
   const [stopOpen, setStopOpen] = useState(false);
   const [emps, setEmps] = useState<Employee[]>([]);
@@ -160,6 +161,7 @@ export default function PayrollOverviewPage() {
       const secs = Math.round((Date.now() - started) / 1000);
       const msg = `Payroll processed for ${FULL[mm - 1]} ${y} in ${secs}s - ${r.data.length} new row(s)${refreshed ? `, ${refreshed} row(s) updated` : ""}.`;
       setProc({ state: "done", text: msg, started });
+      try { const st = await apiClient.payrollStatement(month); setDoneSummary(st.data.summary); } catch { /* summary is optional */ }
       toast.success("Payroll processing completed.");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to process payroll";
@@ -255,6 +257,46 @@ export default function PayrollOverviewPage() {
           <span className="hidden">{tick}</span>
         </section>
       )}
+
+      {doneSummary && (() => {
+        const ml = (m: string) => { const [yy, mo] = m.split("-").map(Number); return `${MON[mo - 1]} ${yy}`; };
+        const inr = (v: number) => `₹${v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const rowsS: [string, number, number, boolean][] = [
+          ["Employees", doneSummary.current.employees, doneSummary.previous.employees, false],
+          ["Gross Pay", doneSummary.current.gross, doneSummary.previous.gross, true],
+          ["Deductions", -doneSummary.current.deductions, -doneSummary.previous.deductions, true],
+          ["Net Pay", doneSummary.current.net, doneSummary.previous.net, true]
+        ];
+        return (
+          <div className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4" onClick={() => setDoneSummary(null)}>
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+              <div className="px-6 py-4 flex items-center gap-2 border-b border-gray-200">
+                <span className="material-symbols-outlined" style={{ color: "#16a34a" }}>check_circle</span>
+                <h2 className="text-lg font-bold text-gray-900">Payroll processed successfully!</h2>
+              </div>
+              <div className="p-6">
+                <table className="w-full text-sm border border-gray-200">
+                  <thead><tr className="bg-gray-50"><th className="border border-gray-200 px-3 py-2"></th><th className="border border-gray-200 px-3 py-2 text-right">{ml(doneSummary.month)}</th><th className="border border-gray-200 px-3 py-2 text-right">{ml(doneSummary.previousMonth)}</th><th className="border border-gray-200 px-3 py-2 text-right">Difference</th></tr></thead>
+                  <tbody>
+                    {rowsS.map(([label, cur, prev, isMoney]) => (
+                      <tr key={label}>
+                        <td className="border border-gray-200 px-3 py-2 font-medium">{label}</td>
+                        <td className="border border-gray-200 px-3 py-2 text-right">{isMoney ? inr(cur) : cur}</td>
+                        <td className="border border-gray-200 px-3 py-2 text-right">{isMoney ? inr(prev) : prev}</td>
+                        <td className="border border-gray-200 px-3 py-2 text-right" style={{ color: cur - prev < 0 ? "#b91c1c" : cur - prev > 0 ? "#047857" : undefined }}>{isMoney ? inr(cur - prev) : cur - prev}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-6 py-4 flex gap-2" style={{ background: "#fff7ed" }}>
+                <Link href={`/payroll/statement?month=${doneSummary.month}`} className="h-10 px-5 rounded-md text-sm font-semibold text-white inline-flex items-center" style={{ background: "#ea580c" }}>View Salary Statement</Link>
+                <button type="button" onClick={() => setDoneSummary(null)} className="h-10 px-5 rounded-md text-sm font-semibold border border-gray-300 bg-white">Close</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* month header */}
       <section className="rounded-xl p-space-md flex flex-col md:flex-row md:items-center md:justify-between gap-3" style={{ background: "#fff7ed" }}>

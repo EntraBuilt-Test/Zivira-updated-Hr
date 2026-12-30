@@ -22,7 +22,7 @@ const MENUS: { label: string; href?: string; items?: Item[] }[] = [
     ],
   },
   { label: "Process", items: [{ label: "Run Payroll", href: "/payroll/run" }, { label: "Payroll Hold Queue", href: "/payroll/hold-queue" }] },
-  { label: "Verify", items: [{ label: "Salary Register", href: "/payroll/register" }, { label: "Payroll Difference", href: "/payroll/register?tab=difference" }] },
+  { label: "Verify", items: [{ label: "Salary Statement", href: "/payroll/statement" }, { label: "Salary Register", href: "/payroll/register" }, { label: "Payroll Difference", href: "/payroll/register?tab=difference" }] },
   { label: "Payout", items: [{ label: "Bank Transfer", href: "/payroll/payout" }, { label: "Cash Payout", href: "/payroll/payout?tab=cash" }] },
   { label: "Setup", items: [{ label: "Payroll Settings", href: "/settings/payroll" }] },
 ];

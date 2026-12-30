@@ -585,6 +585,8 @@ export const apiClient = {
   updateVacancy: (id: string, input: Partial<{ designation: string; division: string; hq: string; managerCode: string | null; parentVacancyId: string | null }>) =>
     request<OrgVacancy>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteVacancy: (id: string) => request<{ ok: boolean }>(`/company/org-vacancies/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // Payroll > Verify > Salary Statement (greytHR Quick Statement) + this month vs previous summary
+  payrollStatement: (month: string) => request<{ summary: SalaryStatementSummary; rows: SalaryStatementRow[] }>(`/company/payroll/statement?month=${encodeURIComponent(month)}`),
   // HR Options > Remove Dummy Data
   dummyData: () => request<{ employees: DummyEmployee[]; countsPartial?: boolean; realEmployeesUnderThem: { employeeCode: string; name: string; reportingManager: string }[] }>("/company/dummy-data"),
   removeDummyData: (codes: string[]) =>
@@ -984,3 +986,14 @@ export type DcrTimeStatusRow = {
 export type DcrCheckinCheckoutRow = { date: string; name: string; checkIn: string; checkOut: string };
 
 export type DummyEmployee = { employeeCode: string; name: string; designation: string; territory: string; division: string; status: string; codePending: boolean; reportingManager: string | null; records: number };
+
+export type SalaryStatementTotals = { employees: number; gross: number; deductions: number; net: number };
+export type SalaryStatementSummary = { month: string; previousMonth: string; current: SalaryStatementTotals; previous: SalaryStatementTotals };
+export type SalaryStatementRow = {
+  employeeCode: string; name: string; designation: string; territory: string; division: string; employmentStatus: string; joinDate: string | null;
+  workingDays: number; lopDays: number; effectiveDays: number;
+  basic: number; hra: number; edu: number; medical: number; uniform: number; bonus: number; lta: number; supplementary: number; otherAllowance: number;
+  arrears: number; incentive: number; ot: number; lopAmount: number; gross: number;
+  pf: number; esi: number; profTax: number; incomeTax: number; loan: number; totalDeductions: number; reimbursement: number; netPay: number;
+  status: string; prevNetPay: number | null;
+};

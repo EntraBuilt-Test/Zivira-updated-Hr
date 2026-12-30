@@ -253,6 +253,7 @@ export default function PayrollOverviewPage() {
             ? <span className="w-5 h-5 rounded-full border-2 border-blue-300 border-t-blue-700 animate-spin shrink-0" />
             : <span className="material-symbols-outlined">{proc.state === "done" ? "check_circle" : "error"}</span>}
           <span className="flex-1">{proc.text}{proc.state === "running" ? ` (${Math.max(0, Math.round((Date.now() - proc.started) / 1000))}s)` : ""}</span>
+          {proc.state === "done" && <Link href={`/payroll/statement?month=${month}`} className="px-3 py-1 rounded-md text-white text-[13px]" style={{ background: "#ea580c" }}>View Salary Statement</Link>}
           {proc.state !== "running" && <button type="button" onClick={() => setProc(null)} className="underline font-normal">Close</button>}
           <span className="hidden">{tick}</span>
         </section>
@@ -316,6 +317,11 @@ export default function PayrollOverviewPage() {
           <span className="text-sm font-semibold px-3 py-1 rounded-full" style={locked ? { background: "#dcfce7", color: "#166534" } : data?.rows ? { background: "#ffedd5", color: "#9a3412" } : { background: "#f1f5f9", color: "#475569" }}>
             {locked ? "Locked" : data?.status === "APPROVED" ? "Approved" : data?.rows ? `In Progress · ${data.approved}/${data.rows} approved` : "Not processed"}
           </span>
+          {!!data?.rows && (
+            <Link href={`/payroll/statement?month=${month}`} className="flex items-center gap-2 h-11 px-4 rounded-lg border text-sm font-semibold bg-white" style={{ borderColor: "#ea580c", color: "#ea580c" }}>
+              <span className="material-symbols-outlined text-[20px]">table_view</span>View Salary Statement
+            </Link>
+          )}
           <button type="button" onClick={() => void processPayroll()} disabled={busy === "process" || locked || s?.inputsLocked} title={locked ? "Payroll is locked" : s?.inputsLocked ? "Payroll inputs are locked" : ""}
             className="flex items-center gap-2 h-11 px-5 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg shadow-sm disabled:opacity-50">
             <span className="material-symbols-outlined text-[20px]">play_arrow</span>{busy === "process" ? "Processing…" : "Process Payroll"}

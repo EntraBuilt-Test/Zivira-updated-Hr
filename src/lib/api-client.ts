@@ -771,7 +771,7 @@ export const apiClient = {
     request<Onboarding>(`/company/onboarding/${employeeCode}/complete`, { method: "PATCH" }),
 
   // Attendance Import (bulk) + list
-  importAttendance: (rows: { employeeCode: string; attendanceDate: string; status: "PRESENT" | "ABSENT" | "LEAVE"; checkInAt?: string; checkOutAt?: string }[]) =>
+  importAttendance: (rows: { employeeCode: string; attendanceDate: string; status: "PRESENT" | "ABSENT" | "LEAVE"; checkInAt?: string; checkOutAt?: string; workTypeCode?: string }[]) =>
     request<{ imported: number; errors: { row: number; error: string }[] }>("/company/attendance/import", {
       method: "POST",
       body: JSON.stringify({ rows })

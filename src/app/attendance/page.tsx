@@ -138,9 +138,10 @@ export default function AttendanceRegisterPage() {
       const header = lines[0].toLowerCase();
       const startIdx = header.includes("employeecode") ? 1 : 0;
       const rows = lines.slice(startIdx).filter(Boolean).map((line) => {
-        const [employeeCode, date, status, checkIn, checkOut] = line.split(",").map((v) => v.trim());
+        const [employeeCode, date, status, checkIn, checkOut, workTypeCode] = line.split(",").map((v) => v.trim());
         return {
           employeeCode,
+          workTypeCode: workTypeCode || undefined,
           attendanceDate: date,
           status: (status?.toUpperCase() || "PRESENT") as Attendance["status"],
           checkInAt: checkIn ? `${date}T${checkIn}:00` : undefined,
@@ -151,8 +152,20 @@ export default function AttendanceRegisterPage() {
         toast.error("No rows found in the file.");
         return;
       }
-      const res = await apiClient.importAttendance(rows);
-      toast.success(`Imported ${res.data.imported} row(s).${res.data.errors.length ? ` ${res.data.errors.length} error(s).` : ""}`);
+      // Dec 2026 -- a whole month at once: send 2,000 rows per request.
+      let imported = 0;
+      const errors: { row: number; error: string }[] = [];
+      for (let i = 0; i < rows.length; i += 2000) {
+        const res = await apiClient.importAttendance(rows.slice(i, i + 2000));
+        imported += res.data.imported;
+        errors.push(...res.data.errors.map((e) => ({ ...e, row: e.row + i })));
+      }
+      if (errors.length) {
+        const codes = [...new Set(errors.map((e) => e.error.replace(/^Employee code (.+) not found$/, "$1")))].slice(0, 8);
+        toast.error(`Imported ${imported} row(s). ${errors.length} row(s) not imported: ${codes.join(", ")}`, { duration: 10000 });
+      } else {
+        toast.success(`Imported ${imported} row(s).`);
+      }
       load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to import file");

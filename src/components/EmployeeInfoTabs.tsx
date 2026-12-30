@@ -106,15 +106,23 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
   const fallback = useMemo(() => {
     const op = (onb.personal || {}) as Dict, oa = (onb.address || {}) as Dict, ob = (onb.bank || {}) as Dict, os = (onb.statutory || {}) as Dict;
     const addr = { address: oa.address ?? oa.line1, city: oa.city, state: oa.state, pincode: oa.pincode, country: oa.address ? "India" : undefined };
+    // Dec 2026 -- onboarding now also asks for the present address (empty = same as permanent) and the emergency contact
+    const present = oa.presentAddress ? { address: oa.presentAddress, city: oa.presentCity, state: oa.presentState, pincode: oa.presentPincode, country: "India" } : addr;
+    const emergency = { contactName: oa.emergencyContactName ?? op.emergencyContactName, relationship: oa.emergencyRelationship ?? op.emergencyRelationship, contactNumber: oa.emergencyContact ?? op.emergencyContact };
     const list = (v: unknown) => (Array.isArray(v) ? v : v && typeof v === "object" ? [v] : []) as Dict[];
     return {
-      personal: { countryOfOrigin: "India", nationality: "Indian", fatherName: op.fatherName, bloodGroup: op.bloodGroup },
-      marital: { maritalStatus: op.maritalStatus },
-      address: { permanent: addr, present: addr },
+      personal: {
+        countryOfOrigin: "India", nationality: op.nationality || "Indian", fatherName: op.fatherName, bloodGroup: op.bloodGroup,
+        title: op.title, placeOfBirth: op.placeOfBirth, religion: op.religion, physicallyChallenged: op.physicallyChallenged
+      },
+      marital: { maritalStatus: op.maritalStatus, spouseName: op.spouseName },
+      address: { permanent: addr, present, emergency },
+      family: list(onb.family).filter((r) => r.name),
+      references: list(onb.references).filter((r) => r.name),
       education: list(onb.education).filter((e) => e.qualification || e.institution).map((e) => ({ qualification: e.qualification, institute: e.institution ?? e.institute, endYear: e.yearOfPassing ?? e.endYear, grade: e.grade })),
-      previousEmployment: list(onb.experience).filter((e) => e.previousCompany || e.company).map((e) => ({ company: e.previousCompany ?? e.company, designation: e.designation, fromDate: e.fromDate, toDate: e.toDate })),
+      previousEmployment: list(onb.experience).filter((e) => e.previousCompany || e.company).map((e) => ({ company: e.previousCompany ?? e.company, designation: e.designation, fromDate: e.fromDate, toDate: e.toDate, reason: e.reason })),
       bank: { accountHolderName: ob.accountHolderName ?? employee.name, bankName: ob.bankName, branch: ob.branch, accountNumber: ob.accountNumber, ifsc: ob.ifsc, accountType: ob.accountType, paymentType: ob.accountNumber ? "Bank Transfer" : undefined },
-      statutory: { uan: os.pfUan ?? os.uan, pfCovered: os.pfUan ? "Yes" : undefined, esiNumber: os.esiNumber, esiCovered: os.esiNumber ? "Yes" : undefined },
+      statutory: { uan: os.pfUan ?? os.uan, pfCovered: os.pfUan ? "Yes" : undefined, esiNumber: os.esiNumber, esiCovered: os.esiNumber ? "Yes" : undefined, pan: os.panNumber ?? os.pan },
       job: { probationDays: "180", noticeDays: "30" }
     } as Record<string, Dict | Dict[]>;
   }, [onb, employee.name]);
@@ -124,13 +132,15 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
 
   const empVal = (k: string): unknown => (k === "employmentStatus" ? ({ PROBATION: "Probation", TRAINEE: "Trainee", CONFIRMED: "Confirmed" } as Dict)[s(employee.employmentStatus)] ?? employee.employmentStatus : (employee as Dict)[k]);
   // saved value -> onboarding value
+  // core fields on the Employee record: when empty there, what the employee typed in onboarding
+  const onbEmp = (k: string): unknown => { const op = (onb.personal || {}) as Dict; return ({ dob: op.dob, gender: op.gender, phone: op.mobile, personalEmail: op.personalEmail } as Dict)[k]; };
   const val = (section: string, f: F): unknown => {
-    if (f.emp) return empVal(f.emp);
+    if (f.emp) { const v = empVal(f.emp); return v === undefined || v === null || v === "" ? onbEmp(f.emp) : v; }
     const saved = getPath(profile[section], f.k);
     if (saved !== undefined && saved !== "") return saved;
     return getPath(fallback[section], f.k);
   };
-  const fromOnb = (section: string, f: F) => !f.emp && (getPath(profile[section], f.k) === undefined || getPath(profile[section], f.k) === "") && ![undefined, null, ""].includes(getPath(fallback[section], f.k) as never) && section !== "job" && !(section === "personal" && ["countryOfOrigin", "nationality"].includes(f.k));
+  const fromOnb = (section: string, f: F) => f.emp ? (!f.readOnly && [undefined, null, ""].includes(empVal(f.emp) as never) && ![undefined, null, ""].includes(onbEmp(f.emp) as never)) :  (getPath(profile[section], f.k) === undefined || getPath(profile[section], f.k) === "") && ![undefined, null, ""].includes(getPath(fallback[section], f.k) as never) && section !== "job" && !(section === "personal" && ["countryOfOrigin", "nationality"].includes(f.k));
 
   const Grid = ({ section, fields, onEdit }: { section: string; fields: F[]; onEdit?: () => void }) => (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-6 gap-x-10 pr-8">
@@ -194,7 +204,7 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
   const ListCards = ({ section, fields, title, empty, icon }: { section: string; fields: F[]; title: (r: Dict) => string; empty: string; icon: string }) => {
     const rows = listOf(section);
     return (
-      <Card title={{ education: "Education", family: "Family Details", previousEmployment: "Previous Employment" }[section] || section} icon={icon}
+      <Card title={{ education: "Education", family: "Family Details", references: "Referral Details", previousEmployment: "Previous Employment" }[section] || section} icon={icon}
         action={<button type="button" onClick={() => openListEdit(section, fields, undefined)} className="text-sm font-semibold text-orange-600 hover:underline">+ Add</button>}>
         {listFromOnb(section) && <p className="text-[11px] mb-3"><span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">from onboarding</span> - edit or add to save it in the profile.</p>}
         {rows.length === 0 ? <p className="text-sm text-gray-400 text-center py-4">{empty}</p> : (
@@ -271,6 +281,7 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
     { k: "_territory", label: "Location (HQ)", emp: "territory", readOnly: true },
     { k: "_leftDate", label: "Separated On", emp: "leftDate", type: "date", readOnly: true }
   ];
+  const REF: F[] = [{ k: "name", label: "Full Name" }, { k: "relationship", label: "How they know the employee", type: "select", options: ["Family member", "Relative", "Friend", "Former colleague", "Former manager", "Zivira employee", "Other"] }, { k: "contactNumber", label: "Contact Number" }, { k: "email", label: "Email" }, { k: "occupation", label: "Occupation / Company" }, { k: "address", label: "Address" }];
   const PREV: F[] = [{ k: "company", label: "Company" }, { k: "designation", label: "Designation" }, { k: "fromDate", label: "From", type: "date" }, { k: "toDate", label: "To", type: "date" }, { k: "reason", label: "Reason for leaving" }];
   const BG: F[] = [{ k: "verificationStatus", label: "Verification Status", type: "select", options: ["Pending", "In Progress", "Verified", "Failed"] }, { k: "completedOn", label: "Verification Completed On", type: "date" }, { k: "agencyName", label: "Agency Name" }, { k: "remarks", label: "Remarks", full: true }];
   const BANK: F[] = [
@@ -306,6 +317,7 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
           </div>
           <ListCards section="education" fields={EDU} icon="school" title={(r) => s(r.qualification)} empty="No education added." />
           <ListCards section="family" fields={FAMILY} icon="family_restroom" title={(r) => `${s(r.name)}${r.relationship ? ` · ${s(r.relationship)}` : ""}`} empty="No family details added." />
+          <ListCards section="references" fields={REF} icon="contacts" title={(r) => `${s(r.name)}${r.relationship ? ` · ${s(r.relationship)}` : ""}`} empty="No referral details added." />
         </>
       )}
       {tab === "Job" && (
@@ -313,7 +325,6 @@ export function EmployeeInfoTabs({ tab, employee, onEmployeeSaved }: { tab: "Per
           <Card title="Employment Details" icon="work" onEdit={() => openEdit("job", "job", JOB)}>
             <Grid section="job" fields={JOB} />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-y-6 gap-x-10 mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
-              <div><p className="text-sm text-gray-500 mb-1">Current Company Experience</p><p className="font-medium">{yearsMonths(curMonths)}</p></div>
               <div><p className="text-sm text-gray-500 mb-1">Total Experience</p><p className="font-medium">{yearsMonths(curMonths + prevMonths)}</p></div>
               <div><p className="text-sm text-gray-500 mb-1">Reporting Manager</p><p className="font-medium">{managerName || "-"}</p></div>
             </div>

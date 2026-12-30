@@ -58,7 +58,7 @@ export default function SalaryStatementPage() {
   const cols = useMemo(() => {
     const list = BASE_COLS.filter((c) => {
       if (c.kind) return true;
-      if (["basic", "hra", "gross", "totalDeductions", "netPay", "pf", "profTax"].includes(String(c.k))) return true;
+      if (["basic", "hra", "gross", "totalDeductions", "netPay", "pf", "esi", "profTax", "loan"].includes(String(c.k))) return true;
       return (rows ?? []).some((r) => Number(r[c.k as keyof SalaryStatementRow] || 0) !== 0);
     });
     return compare ? [...list, { k: "prevNetPay", label: "Last Month Net Pay" } as Col, { k: "diff", label: "Difference" } as Col] : list;

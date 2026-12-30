@@ -19,11 +19,13 @@ export default function EmployeePayslipPage({ params }: { params: Promise<{ id: 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [ctcs, setCtcs] = useState<Array<Record<string, any>>>([]);
 
   useEffect(() => {
     setIsLoading(true);
-    Promise.all([apiClient.payrollRuns(), apiClient.employees()])
-      .then(([runRes, empRes]) => {
+    Promise.all([apiClient.payrollRuns(), apiClient.employees(), apiClient.employeeCtc(employeeId).catch(() => ({ data: [] as any[] }))])
+      .then(([runRes, empRes, ctcRes]) => {
+        setCtcs((ctcRes.data ?? []) as Array<Record<string, any>>);
         const mine = runRes.data.filter((r) => r.employeeCode === employeeId).sort((a, b) => b.month.localeCompare(a.month));
         setRuns(mine);
         setSelectedMonth(mine[0]?.month ?? null);
@@ -34,6 +36,33 @@ export default function EmployeePayslipPage({ params }: { params: Promise<{ id: 
   }, [employeeId]);
 
   const run = runs.find((r) => r.month === selectedMonth) ?? null;
+
+  // Dec 2026 -- payslip shows every CTC component. The CTC in force for the month: the latest revision
+  // that started by the month's end, else the current CTC. The payroll row's allowance is split across
+  // Edu / Medical / Uniform / Bonus / LTA / Supplementary in that CTC's proportions (rounding goes to the last part).
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const ctc = (() => {
+    if (!run) return null;
+    const [y, m] = run.month.split("-").map(Number);
+    const monthEnd = new Date(Date.UTC(y, m, 1)).getTime();
+    const rev = ctcs
+      .filter((c) => c.version === "REVISION" && c.effectiveFrom && new Date(c.effectiveFrom).getTime() < monthEnd)
+      .sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0];
+    return rev ?? ctcs.find((c) => c.version === "CURRENT") ?? null;
+  })();
+  const PARTS: Array<[string, string]> = [["edu", "Education Allowance"], ["medical", "Medical Allowance"], ["uniform", "Uniform Allowance"], ["bonus", "Bonus"], ["lta", "LTA"], ["supplementary", "Supplementary Allowance"]];
+  const partTotal = ctc ? PARTS.reduce((s, [k]) => s + n(ctc[k]), 0) : 0;
+  const allowanceParts: Array<[string, number]> = (() => {
+    if (!run) return [];
+    if (partTotal <= 0) return [["Special Allowance", run.allowance]];
+    let used = 0;
+    return PARTS.map(([k, label], i) => {
+      const v = i === PARTS.length - 1 ? run.allowance - used : Math.round((run.allowance * n(ctc![k])) / partTotal);
+      used += v;
+      return [label, v] as [string, number];
+    });
+  })();
+  const inr = (v: number) => Math.round(v).toLocaleString("en-IN");
 
   if (isLoading) return <div className="max-w-4xl mx-auto py-12 text-center text-gray-400">Loading…</div>;
 
@@ -159,10 +188,12 @@ export default function EmployeePayslipPage({ params }: { params: Promise<{ id: 
                   <span className="text-gray-700 dark:text-gray-300">HRA</span>
                   <span className="font-medium text-gray-900 dark:text-gray-100">{run.hra.toLocaleString("en-IN")}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-700 dark:text-gray-300">Special Allowance</span>
-                  <span className="font-medium text-gray-900 dark:text-gray-100">{run.allowance.toLocaleString("en-IN")}</span>
-                </div>
+                {allowanceParts.map(([label, v]) => (
+                  <div key={label} className="flex justify-between">
+                    <span className="text-gray-700 dark:text-gray-300">{label}</span>
+                    <span className="font-medium text-gray-900 dark:text-gray-100">{v.toLocaleString("en-IN")}</span>
+                  </div>
+                ))}
                 {run.arrears !== 0 && (
                   <div className="flex justify-between">
                     <span className="text-gray-700 dark:text-gray-300">Arrears</span>
@@ -247,6 +278,35 @@ export default function EmployeePayslipPage({ params }: { params: Promise<{ id: 
             <span className="text-lg font-bold text-orange-900">NET PAY (A - B)</span>
             <span className="text-2xl font-black text-orange-900">₹{run.netPay.toLocaleString("en-IN")}</span>
           </div>
+
+          {/* Dec 2026 -- CTC details (as in the employee's salary structure) */}
+          {ctc && (
+            <div className="mt-6 border border-gray-300">
+              <div className="bg-gray-100 dark:bg-gray-800 p-3 font-bold text-gray-800 dark:text-gray-200 border-b border-gray-300 flex justify-between">
+                <span>CTC Details</span>
+                <span className="text-xs font-medium text-gray-500">
+                  {ctc.version === "REVISION" && ctc.effectiveFrom ? `Revised from ${new Date(ctc.effectiveFrom).toLocaleDateString("en-GB")}` : "Current"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-x-8 gap-y-2 p-4 text-sm">
+                {([
+                  ["Basic", ctc.basic], ["HRA", ctc.hra], ["Education Allowance", ctc.edu], ["Medical Allowance", ctc.medical],
+                  ["Uniform Allowance", ctc.uniform], ["Bonus", ctc.bonus], ["LTA", ctc.lta], ["Supplementary Allowance", ctc.supplementary],
+                  ["Gross Monthly", ctc.grossMonthly], ["Gross Annual", ctc.grossAnnual], ["PF (annual)", ctc.pf], ["Bonus (annual)", ctc.bonusAnnual],
+                  ["Gratuity (annual)", ctc.gratuityAnnual], ["LTA (annual)", ctc.ltaAnnual]
+                ] as Array<[string, unknown]>).map(([label, v]) => (
+                  <div key={label} className={`flex justify-between ${label.startsWith("Gross") ? "font-semibold" : ""}`}>
+                    <span className="text-gray-700 dark:text-gray-300">{label}</span>
+                    <span className="text-gray-900 dark:text-gray-100">₹{inr(n(v))}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="bg-gray-50 dark:bg-gray-950 p-3 font-bold text-gray-900 dark:text-gray-100 border-t border-gray-300 flex justify-between">
+                <span>Total CTC (annual)</span>
+                <span>₹{inr(n(ctc.totalCtc))}</span>
+              </div>
+            </div>
+          )}
 
           {/* Note */}
           <div className="mt-12 text-center text-xs text-gray-400 border-t border-gray-100 dark:border-gray-800 pt-4">

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { ExitProfile } from "@/components/ExitProfile";
 import { EmployeeInfoTabs } from "@/components/EmployeeInfoTabs";
+import { CtcEditor } from "@/components/CtcEditor";
 import { apiClient, addSavedCredential, type Employee, type Onboarding, type Attendance, type LeaveApplication } from "@/lib/api-client";
 
 export default function EmployeeProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +21,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
   const [leave, setLeave] = useState<LeaveApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [ctc, setCtc] = useState<Array<Record<string, unknown>> | null>(null);
+  const [ctcEdit, setCtcEdit] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [credentials, setCredentials] = useState<{
     username: string;
@@ -309,8 +311,12 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
         const day = (v: unknown) => (v ? String(v).slice(0, 10).split("-").reverse().join("/") : "");
         return (
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 mt-6">
+            <div className="flex justify-end mb-2">
+              <button type="button" onClick={() => setCtcEdit(true)} className="px-4 h-9 rounded-md text-white text-sm font-semibold" style={{ background: "#ea580c" }}>{cols.length ? "Edit CTC" : "+ Add CTC"}</button>
+            </div>
+            {ctcEdit && <CtcEditor employeeCode={employeeId} saved={cols} onClose={() => setCtcEdit(false)} onSaved={load} />}
             {cols.length === 0 ? (
-              <p className="text-gray-500 dark:text-gray-400 text-center py-6">No CTC loaded yet. Upload it in Employee Directory → Add Employee → Bulk Upload → CTC / Salary.</p>
+              <p className="text-gray-500 dark:text-gray-400 text-center py-6">No CTC yet. Click "+ Add CTC", or upload the master sheet (Bulk Upload → Employee Master, with its CTC tab).</p>
             ) : (
               <table className="w-full text-left text-sm">
                 <thead className="text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">

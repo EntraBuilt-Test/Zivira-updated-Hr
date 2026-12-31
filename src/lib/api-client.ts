@@ -574,6 +574,9 @@ export const apiClient = {
   // CTC breakup loaded by the CTC / Salary upload (CURRENT + REVISION).
   employeeCtc: (employeeCode: string) =>
     request<Array<{ id: string; version: "CURRENT" | "REVISION"; label: string; effectiveFrom: string | null; region: string } & Record<string, number | string | null>>>(`/company/employees/${encodeURIComponent(employeeCode)}/ctc`),
+  // Dec 2026 -- HR profile "Add / Edit CTC": values keyed by the CTC upload's column names (Basic, HRA, ... Total CTC)
+  saveEmployeeCtc: (employeeCode: string, body: { current: Record<string, number>; salaryFrom?: string; revision?: Record<string, number> | null; revisionFrom?: string; region?: string; removeRevision?: boolean }) =>
+    request<Array<Record<string, unknown>>>(`/company/employees/${encodeURIComponent(employeeCode)}/ctc`, { method: "PUT", body: JSON.stringify(body) }),
   // Organogram: active employees (who reports to whom) + VACANT posts.
   orgChart: () => request<{ employees: Employee[]; vacancies: OrgVacancy[] }>("/company/org-chart"),
   setManager: (employeeCode: string, managerCode: string | null) =>

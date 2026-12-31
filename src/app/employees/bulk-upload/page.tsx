@@ -9,26 +9,19 @@ import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 import { Dropdown } from "@/components/Dropdown";
 
-type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-ctc-revision" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc-revision" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
     notes: [
-      "Upload the HR master sheet as it is (Employee tab). Title rows and the empty first column are fine.",
+      "Upload the HR master sheet as it is. Title rows and the empty first column are fine.",
+      "Its CTC tab is read too: each salary row is matched to the employee by code, else by name; the 'Appraisal / Market Correction' columns are saved as the revision from that date. Names that do not match are listed after the upload.",
+      "One new joiner's salary: open the employee > Salary (CTC) tab > + Add CTC.",
       "Key = Employeecode. Existing employees are updated, new ones are added and get a login (username = code, password = 'password').",
       "Empty cells never delete existing data.",
       "Reporting managers are NOT set here - use the Reporting Managers tab (or the Organogram). A manager column in this file is ignored.",
       "Last column = Confirmed / Probation / Trainee (Employee Status).",
       "If a code already belongs to a different person in the system, that row is rejected - check the code."
-    ]
-  },
-  {
-    key: "hr-ctc", tab: "CTC / Salary", title: "CTC / Salary - current salary", sheet: "HR_CTC",
-    notes: [
-      "One row per employee: Employee Code, Name, Region, Salary From, Basic ... Total CTC (download the format below).",
-      "Key = Employee Code. The employee must already exist (load the Employee Master first). Rows without a code are rejected.",
-      "Uploading again replaces the current salary of the employees in the file. A saved revision is kept.",
-      "Salary revisions: use the CTC Revision tab (salary card with CURRENT and REVISED)."
     ]
   },
   {
@@ -178,6 +171,12 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
             {result?.autoCreatedManagers?.length ? (
               <div className="text-xs font-normal text-gray-500 mt-1">
                 {result.autoCreatedManagers.length} manager(s) auto-created with code pending ({result.autoCreatedManagers.map((m) => `${m.code} ${m.name}`).join("; ")}). Complete them from Employee Directory → ⋮ → Complete details.
+              </div>
+            ) : null}
+            {result?.warnings?.length ? (
+              <div className="mt-3 text-left text-xs font-normal rounded-lg p-3 max-h-60 overflow-auto" style={{ background: "#fffbeb", color: "#78350f", border: "1px solid #fde68a" }}>
+                <div className="font-semibold mb-1">Notes ({result.warnings.length})</div>
+                <ul className="list-disc pl-5 space-y-0.5">{result.warnings.slice(0, 200).map((w, i) => <li key={i}>{w.row ? `Row ${w.row}: ` : ""}{w.reason}</li>)}</ul>
               </div>
             ) : null}
             {result?.mergedManagers?.length ? (

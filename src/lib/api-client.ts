@@ -494,6 +494,11 @@ export type LeaveEntRow = {
 };
 export type OrgVacancy = { id: string; designation: string; division: string; hq: string; state: string; managerCode: string | null; note: string; postId?: string; parentVacancyId?: string | null };
 
+export type SalaryRevisionEntry = {
+  id: string; createdAt: string; updatedAt: string; updatedBy: string | null; effectiveFrom: string; payoutMonth: string;
+  previous: Record<string, number>; revised: Record<string, number>; remarks: string; notes: string;
+  arrearAmount: number; arrearMonths: { month: string; amount: number }[]; arrearStatus: "PENDING" | "APPLIED" | null; latest: boolean;
+};
 export type HrUploadResult = {
   fileName: string; total: number; ok: number; failed: number; inserted: number; updated: number; skipped: number; deactivated: number;
   uploaded: boolean; outcome: string; fileErrors: string[]; warnings?: { row: number; reason: string }[];
@@ -683,6 +688,13 @@ export const apiClient = {
   payrollLopDays: (month: string) => request<{ month: string; locked: boolean; rows: LopRow[] }>(`/company/payroll/lop-days?month=${month}`),
   setPayrollLopDays: (month: string, employeeCode: string, days: number | null, reason?: string) =>
     request<{ ok: boolean }>(`/company/payroll/lop-days/${month}`, { method: "PUT", body: JSON.stringify({ employeeCode, days, reason }) }),
+  // Dec 2026 -- greytHR-style Salary Revision (Update Salary page)
+  salaryRevisionsOf: (code: string) =>
+    request<{ employee: { name: string; designation?: string; territory?: string; joinDate?: string } | null; current: (Record<string, number> & { effectiveFrom: string | null }) | null; revisions: SalaryRevisionEntry[] }>(`/company/payroll/salary-revisions/${encodeURIComponent(code)}`),
+  saveSalaryRevision: (code: string, body: { id?: string; effectiveFrom: string; payoutMonth: string; revised: Record<string, number>; remarks?: string; notes?: string }) =>
+    request<{ id: string; arrearAmount: number; arrearMonths: { month: string; amount: number }[] }>(`/company/payroll/salary-revisions/${encodeURIComponent(code)}`, { method: "POST", body: JSON.stringify(body) }),
+  deleteSalaryRevision: (code: string, id: string) =>
+    request<{ ok: boolean }>(`/company/payroll/salary-revisions/${encodeURIComponent(code)}/${encodeURIComponent(id)}`, { method: "DELETE" }),
   // Dec 2026 -- LOP Reversal (Arrears): earlier months' LOP of one employee + this month's reversals; set / change / remove
   lopReversal: (month: string, employeeCode: string) =>
     request<{ month: string; sources: { month: string; lopDays: number; perDay: number; reversedEarlier: number; thisMonthDays: number; available: number }[]; current: { id: string; sourceMonth: string; days: number; perDay: number; amount: number; reason: string; status: string }[] }>(`/company/payroll/lop-reversal?month=${month}&employeeCode=${encodeURIComponent(employeeCode)}`),

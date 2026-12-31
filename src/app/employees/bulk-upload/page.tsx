@@ -9,26 +9,35 @@ import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 import { Dropdown } from "@/components/Dropdown";
 
-type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc" | "hr-ctc-revision" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
     notes: [
       "Upload the HR master sheet as it is (Employee tab). Title rows and the empty first column are fine.",
       "Key = Employeecode. Existing employees are updated, new ones are added and get a login (username = code, password = 'password').",
-      "Empty cells never delete existing data. Reporting managers are kept as they are.",
+      "Empty cells never delete existing data.",
+      "Reporting managers are NOT set here - use the Reporting Managers tab (or the Organogram). A manager column in this file is ignored.",
       "Last column = Confirmed / Probation / Trainee (Employee Status).",
       "If a code already belongs to a different person in the system, that row is rejected - check the code."
     ]
   },
   {
-    key: "hr-ctc", tab: "CTC / Salary", title: "CTC / Salary - current salary and 2026 revision", sheet: "HR_CTC",
+    key: "hr-ctc", tab: "CTC / Salary", title: "CTC / Salary - current salary", sheet: "HR_CTC",
     notes: [
-      "Upload CTC_Upload_File.xlsx (sheet 'CTC') after checking the 'Employee Code' column.",
+      "One row per employee: Employee Code, Name, Region, Salary From, Basic ... Total CTC (download the format below).",
       "Key = Employee Code. The employee must already exist (load the Employee Master first). Rows without a code are rejected.",
-      "Current salary = columns Basic ... Total CTC. Revised salary = 'New ...' columns + 'Revision From' date.",
-      "Run Payroll uses these salaries: the revised one from its date, the current one before that.",
-      "Uploading again replaces the salary of the employees in the file."
+      "Uploading again replaces the current salary of the employees in the file. A saved revision is kept.",
+      "Salary revisions: use the CTC Revision tab (salary card with CURRENT and REVISED)."
+    ]
+  },
+  {
+    key: "hr-ctc-revision", tab: "CTC Revision", title: "CTC Revision - salary card (CURRENT and REVISED)", sheet: "CTC_Revision",
+    notes: [
+      "One card per employee, one under the other: EMP Code, EMP Name, Revision From, then HEADS / CURRENT / REVISED from BASIC down to TOTAL CTC.",
+      "Revision From = date the revised salary starts (dd/mm/yyyy). Payroll uses the revised salary from that date, the current one before it.",
+      "The employee must already exist. Uploading again replaces both salaries of the employees in the file.",
+      "HR's own card layout works too (the second 'GROSS MONTHLY' line is read as the annual gross)."
     ]
   },
   {

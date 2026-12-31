@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 import { Dropdown } from "@/components/Dropdown";
 
-type ToolKey = "hr-employee-master" | "hr-ctc-revision" | "hr-reporting" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc-revision" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
@@ -19,7 +19,7 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
       "One new joiner's salary: open the employee > Salary (CTC) tab > + Add CTC.",
       "Key = Employeecode. Existing employees are updated, new ones are added and get a login (username = code, password = 'password').",
       "Empty cells never delete existing data.",
-      "Reporting managers are NOT set here - use the Reporting Managers tab (or the Organogram). A manager column in this file is ignored.",
+      "Reporting managers are NOT set here - give them in Add Employee / Edit details, or on the Organogram (vacant posts: Replace with new joiner). A manager column in this file is ignored.",
       "Last column = Confirmed / Probation / Trainee (Employee Status).",
       "If a code already belongs to a different person in the system, that row is rejected - check the code."
     ]
@@ -31,17 +31,6 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
       "Revision From = date the revised salary starts (dd/mm/yyyy). Payroll uses the revised salary from that date, the current one before it.",
       "The employee must already exist. Uploading again replaces both salaries of the employees in the file.",
       "HR's own card layout works too (the second 'GROSS MONTHLY' line is read as the annual gross)."
-    ]
-  },
-  {
-    key: "hr-reporting", tab: "Reporting Managers", title: "Reporting Managers - who reports to whom (Organogram)", sheet: "HR_Reporting",
-    notes: [
-      "Upload Organogram_Reporting_Check.xlsx (sheet 'Reporting') after checking it. Only 'Employee Code' and 'Manager Code' are used.",
-      "Manager Code = the employee code of the manager. NONE = top of the chart (no manager). Empty = leave the manager as it is.",
-      "Rows with Employee Code = VACANT are open posts (Designation, Division, HQ, Manager Code). They replace all saved VACANT posts.",
-      "A row that would make a loop (A reports to B and B reports to A) is rejected.",
-      "The Manager app uses the same reporting lines (teams, DCR and leave approvals).",
-      "Optional 'Effective Date' column (dd/mm/yyyy) = date the manager took effect (Organogram export)."
     ]
   },
   {

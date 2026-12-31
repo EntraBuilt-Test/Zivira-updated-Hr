@@ -576,7 +576,7 @@ export default function OrganogramPage() {
             </div>
             <div ref={scrollRef} className="oc-scroll overflow-auto bg-gray-50" style={{ height: "68vh", cursor: drag.current ? "grabbing" : "grab" }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}>
               {loading ? <div className="p-10 text-center text-gray-400">Loading...</div> : roots.length === 0 ? (
-                <div className="p-10 text-center text-gray-500">No reporting lines yet. Upload them in Bulk Upload → Reporting Managers, or use Assign Manager.</div>
+                <div className="p-10 text-center text-gray-500">No reporting lines yet. Give the manager in Add Employee / Edit details, or use Assign Manager.</div>
               ) : (
                 <div ref={innerRef} className={horizontal ? "och" : "oc"} style={{ zoom, padding: 24, width: "max-content", minWidth: "100%" }}>
                   <ul>{roots.map((r) => <Branch key={r.code} n={r} />)}</ul>

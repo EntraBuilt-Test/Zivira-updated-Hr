@@ -82,6 +82,14 @@ export default function PayrollSalaryPage() {
   const [lopDays, setLopDays] = useState("");
   const [lopReason, setLopReason] = useState("");
   const [lopBusy, setLopBusy] = useState(false);
+  // Dec 2026 -- ARREARS > LOP Reversal
+  type RevData = Awaited<ReturnType<typeof apiClient.lopReversal>>["data"];
+  const [rev, setRev] = useState<RevData | null>(null);
+  const [revOpen, setRevOpen] = useState(false);
+  const [revSrc, setRevSrc] = useState("");
+  const [revDays, setRevDays] = useState("");
+  const [revReason, setRevReason] = useState("");
+  const [revBusy, setRevBusy] = useState(false);
 
   useEffect(() => { apiClient.employees().then((r) => setEmps(r.data.filter((e) => e.status === "ACTIVE" && !e.codePending).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => setEmps([])); }, []);
   useEffect(() => {
@@ -97,6 +105,8 @@ export default function PayrollSalaryPage() {
     finally { setLoading(false); }
   }
   useEffect(() => { void load(month); }, [month]);
+  const loadRev = () => { if (!emp) { setRev(null); return; } apiClient.lopReversal(month, emp.employeeCode).then((r) => setRev(r.data)).catch(() => setRev(null)); };
+  useEffect(loadRev, [month, emp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = emp ? runs.find((r) => r.employeeCode === emp.employeeCode) ?? null : null;
   const stopped = emp ? settings?.stopSalary.find((x) => x.employeeCode === emp.employeeCode) : undefined;
@@ -107,7 +117,7 @@ export default function PayrollSalaryPage() {
     const basic = n(run.basic), hra = n(run.hra), allow = n(run.allowance);
     const earn: Line[] = [
       { label: "Basic", value: basic }, { label: "HRA", value: hra }, { label: "Allowance", value: allow },
-      ...(n(run.arrears) ? [{ label: "Arrears", value: n(run.arrears) }] : []),
+      ...(n(run.arrears) ? [{ label: "Arrears (incl. LOP Reversal)", value: n(run.arrears) }] : []),
       ...(n(run.incentive) ? [{ label: "Incentive", value: n(run.incentive), note: s(run.incentiveNote) }] : []),
       ...(n(run.otAmount) ? [{ label: `Overtime (${n(run.otHours)} hrs)`, value: n(run.otAmount) }] : []),
     ];
@@ -124,6 +134,12 @@ export default function PayrollSalaryPage() {
       { key: "net", label: "NET PAY", total: n(run.netPay), lines: [], level: 0, plain: true },
       { key: "gross", label: "GROSS", total: sum(earn), lines: earn, level: 1 },
       { key: "ded", label: "TOTAL DEDUCTIONS", total: sum(ded), lines: ded, level: 1 },
+      { key: "arrears", label: "ARREARS", total: n(run.arrears), level: 1, lines: [
+        ...((rev?.current ?? []).length
+          ? rev!.current.map((c) => ({ label: `LOP Reversal - ${c.days} day${c.days === 1 ? "" : "s"} of ${MON[Number(c.sourceMonth.slice(5, 7)) - 1]} ${c.sourceMonth.slice(0, 4)}`, value: c.amount }))
+          : [{ label: "LOP Reversal", value: 0 }]),
+        ...(n(run.arrears) - (rev?.current ?? []).filter((c) => c.status === "APPLIED").reduce((t, c) => t + c.amount, 0) ? [{ label: "Other arrears", value: n(run.arrears) - (rev?.current ?? []).filter((c) => c.status === "APPLIED").reduce((t, c) => t + c.amount, 0) }] : [])
+      ] },
       { key: "master", label: "SALARY MASTER", total: basic + hra + allow, lines: [{ label: "Basic", value: basic }, { label: "HRA", value: hra }, { label: "Allowance", value: allow }], level: 1 },
       { key: "calc", label: "CALCULATION FIELDS", total: 0, lines: [], level: 0, plain: true },
       { key: "days", label: "DAYS", total: n(run.workingDays) - n(run.lwpDays), lines: [{ label: "Working Days", value: n(run.workingDays) }, { label: "LOP Days", value: n(run.lwpDays) }, { label: "Paid Days", value: n(run.workingDays) - n(run.lwpDays) }], level: 1 },
@@ -135,7 +151,7 @@ export default function PayrollSalaryPage() {
       { key: "loan", label: "LOAN ITEMS", total: n(run.loanDeduction), lines: [{ label: "Loan EMI this month", value: n(run.loanDeduction) }], level: 1 },
       { key: "reimb", label: "REIMBURSEMENT (added to net pay)", total: n(run.reimbursement), lines: [{ label: "Approved claims paid this month", value: n(run.reimbursement) }], level: 1 },
     ];
-  }, [run]);
+  }, [run, rev]);
 
   const shown = groups.map((g) => ({ ...g, lines: q ? g.lines.filter((l) => l.label.toLowerCase().includes(q.toLowerCase())) : g.lines }))
     .filter((g) => !q || g.lines.length || g.label.toLowerCase().includes(q.toLowerCase()));
@@ -162,6 +178,23 @@ export default function PayrollSalaryPage() {
     setLopBusy(true);
     try { await apiClient.setPayrollLopDays(month, emp.employeeCode, d, lopReason || undefined); toast.success(clear ? "LOP back to automatic." : "LOP days saved - net pay updated."); setLopOpen(false); await load(month); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setLopBusy(false); }
+  }
+
+  const openRev = () => {
+    const first = (rev?.current ?? [])[0];
+    const src = first?.sourceMonth ?? rev?.sources.find((x) => x.available > 0)?.month ?? rev?.sources[0]?.month ?? "";
+    setRevSrc(src); setRevDays(first ? String(first.days) : ""); setRevReason(first?.reason ?? ""); setRevOpen(true);
+  };
+  async function saveRev() {
+    if (!emp || !revSrc) return;
+    const d = Number(revDays || 0);
+    if (!Number.isFinite(d) || d < 0) { toast.error("Enter the days to reverse"); return; }
+    setRevBusy(true);
+    try {
+      const r = await apiClient.setLopReversal(month, { employeeCode: emp.employeeCode, sourceMonth: revSrc, days: d, reason: revReason || undefined });
+      toast.success(d ? `LOP reversal saved: ${d} day(s) = ₹${r.data.amount.toLocaleString("en-IN")} added to ${FULL[mm - 1]} salary.` : "LOP reversal removed.");
+      setRevOpen(false); await load(month); loadRev();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setRevBusy(false); }
   }
 
   const btnO = "h-11 px-5 rounded-lg border-2 font-label-lg text-label-lg flex items-center";
@@ -222,6 +255,41 @@ export default function PayrollSalaryPage() {
         </div>
       )}
 
+      {revOpen && emp && (() => {
+        const src = rev?.sources.find((x) => x.month === revSrc);
+        const d = Number(revDays || 0);
+        const mLabel = (m: string) => `${FULL[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setRevOpen(false)}>
+            <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-6 flex flex-col gap-4" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-lg font-bold">LOP Reversal · {emp.name} · {FULL[mm - 1]} {y}</h3>
+              {!rev?.sources.length ? (
+                <p className="text-sm text-on-surface-variant">No Loss of Pay in the last 6 payroll months for this employee, so there is nothing to reverse.</p>
+              ) : (
+                <>
+                  <p className="text-sm text-on-surface-variant">Pay back LOP days of an earlier month in {FULL[mm - 1]} salary. Amount = that month&apos;s gross ÷ its days × days reversed.</p>
+                  <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">LOP month</span>
+                    <select value={revSrc} onChange={(e) => { setRevSrc(e.target.value); const c = rev.current.find((x) => x.sourceMonth === e.target.value); setRevDays(c ? String(c.days) : ""); }} className="h-10 px-3 rounded-lg bg-surface-container-low text-sm">
+                      {rev.sources.map((x) => <option key={x.month} value={x.month}>{mLabel(x.month)} - {x.lopDays} LOP day(s){x.reversedEarlier ? `, ${x.reversedEarlier} reversed earlier` : ""}</option>)}
+                    </select></label>
+                  <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">Days to reverse (max {src?.available ?? 0}) - 0 removes it</span>
+                    <input autoFocus value={revDays} onChange={(e) => setRevDays(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" /></label>
+                  <label className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-on-surface-variant uppercase">Reason</span>
+                    <input value={revReason} onChange={(e) => setRevReason(e.target.value)} placeholder="e.g. attendance regularised" className="h-10 px-3 rounded-lg bg-surface-container-low text-sm focus:outline-none focus:ring-2 focus:ring-primary-container" /></label>
+                  <div className="rounded-lg p-3 text-sm" style={{ background: "#fff7ed", color: "#9a3412" }}>
+                    Per day ₹{(src?.perDay ?? 0).toLocaleString("en-IN")} × {d || 0} day(s) = <strong>₹{Math.round((src?.perDay ?? 0) * (d || 0)).toLocaleString("en-IN")}</strong> added to {FULL[mm - 1]} salary
+                  </div>
+                </>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setRevOpen(false)} className="h-10 px-4 rounded-lg bg-surface-container-low">Cancel</button>
+                {Boolean(rev?.sources.length) && <button type="button" disabled={revBusy} onClick={() => void saveRev()} className="h-10 px-4 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-semibold disabled:opacity-50">{revBusy ? "Saving…" : "Save"}</button>}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {!emp ? (
         <section className="bg-surface-container-lowest rounded-xl shadow-sm p-12 text-center text-on-surface-variant">
           <span className="material-symbols-outlined text-[44px]" style={{ color: "#ea580c" }}>person_search</span>
@@ -258,6 +326,7 @@ export default function PayrollSalaryPage() {
                         <div key={l.label} className="flex items-center justify-between py-2.5 pr-space-md border-b border-surface-container-high text-sm bg-surface-container-low/30" style={{ paddingLeft: 72 }}>
                           <span className="text-on-surface-variant flex items-center gap-2">{l.label}{l.note ? <span className="text-[12px]"> · {l.note}</span> : null}
                             {l.label.startsWith("Loss of Pay") && lopOverride && <span className="text-[11px] font-semibold" style={{ color: "#ea580c" }}>corrected</span>}
+                            {l.label.startsWith("LOP Reversal") && canEditLop && <button type="button" onClick={(ev) => { ev.stopPropagation(); openRev(); }} className="flex items-center gap-0.5 text-[12px] font-semibold px-2 py-0.5 rounded" style={{ color: "#ea580c", background: "#fff7ed" }}><span className="material-symbols-outlined text-[14px]">edit</span>Edit</button>}
                             {l.label.startsWith("Loss of Pay") && canEditLop && <button type="button" onClick={(ev) => { ev.stopPropagation(); setLopDays(String(n(run?.lwpDays))); setLopReason(lopOverride?.reason ?? ""); setLopOpen(true); }} className="flex items-center gap-0.5 text-[12px] font-semibold px-2 py-0.5 rounded" style={{ color: "#ea580c", background: "#fff7ed" }}><span className="material-symbols-outlined text-[14px]">edit</span>Edit</button>}
                           </span>
                           <span className="tabular-nums" style={l.value < 0 ? { color: "#b91c1c" } : undefined}>{g.key === "days" ? l.value : amt(l.value)}</span>

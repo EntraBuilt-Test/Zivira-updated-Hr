@@ -683,6 +683,11 @@ export const apiClient = {
   payrollLopDays: (month: string) => request<{ month: string; locked: boolean; rows: LopRow[] }>(`/company/payroll/lop-days?month=${month}`),
   setPayrollLopDays: (month: string, employeeCode: string, days: number | null, reason?: string) =>
     request<{ ok: boolean }>(`/company/payroll/lop-days/${month}`, { method: "PUT", body: JSON.stringify({ employeeCode, days, reason }) }),
+  // Dec 2026 -- LOP Reversal (Arrears): earlier months' LOP of one employee + this month's reversals; set / change / remove
+  lopReversal: (month: string, employeeCode: string) =>
+    request<{ month: string; sources: { month: string; lopDays: number; perDay: number; reversedEarlier: number; thisMonthDays: number; available: number }[]; current: { id: string; sourceMonth: string; days: number; perDay: number; amount: number; reason: string; status: string }[] }>(`/company/payroll/lop-reversal?month=${month}&employeeCode=${encodeURIComponent(employeeCode)}`),
+  setLopReversal: (month: string, body: { employeeCode: string; sourceMonth: string; days: number; reason?: string }) =>
+    request<{ ok: boolean; amount: number; days: number }>(`/company/payroll/lop-reversal?month=${month}`, { method: "PUT", body: JSON.stringify(body) }),
   payrollLoans: () => request<(Loan & PayrollPersonBase & { emisPaid: number; amountPaid: number; createdAt?: string })[]>("/company/payroll/loans"),
   updateLoan: (id: string, input: { emiAmount?: number; status?: "ACTIVE" | "CLOSED"; reason?: string }) =>
     request<Loan>(`/company/payroll/loans/${id}`, { method: "PATCH", body: JSON.stringify(input) }),

@@ -676,8 +676,9 @@ export const apiClient = {
   createSalaryStructure: (input: Omit<SalaryStructure, "id" | "status"> & { status?: "ACTIVE" | "INACTIVE" }) =>
     request<SalaryStructure>("/company/salary-structures", { method: "POST", body: JSON.stringify(input) }),
 
-  generatePayrollRun: (month: string, employeeCode?: string) =>
-    request<PayrollRun[]>("/company/payroll/runs", { method: "POST", body: JSON.stringify({ month, employeeCode }) }),
+  // includeArrears false = "Process without arrears" (pending arrears wait; arrears already in draft rows are taken back)
+  generatePayrollRun: (month: string, employeeCode?: string, includeArrears = true) =>
+    request<PayrollRun[]>("/company/payroll/runs", { method: "POST", body: JSON.stringify({ month, employeeCode, includeArrears }) }),
   // Dec 2026 -- greytHR-style Payroll Overview
   payrollOverview: (month: string) => request<PayrollOverview>(`/company/payroll/overview?month=${month}`),
   setPayrollMonth: (month: string, input: Partial<Pick<PayrollMonthSettings, "inputsLocked" | "employeeViewHeld" | "payrollLocked">> & { cutoffFrom?: string | null; cutoffTo?: string | null }) =>

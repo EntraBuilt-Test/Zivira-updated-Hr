@@ -7,7 +7,6 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type SalaryRevisionEntry } from "@/lib/api-client";
-import { CustomDatePicker } from "@/components/CustomDatePicker";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHLY: [string, string][] = [["basic", "FULL BASIC"], ["hra", "FULL HRA"], ["edu", "FULL EDUCATION"], ["medical", "FULL MEDICAL ALLOWANCE"], ["uniform", "FULL UNIFORM"], ["bonus", "FULL MONTHLY BONUS"], ["lta", "FULL MONTHLY LTA"], ["supplementary", "FULL SUPPLEMENTARY ALLOWANCE"]];
@@ -87,7 +86,7 @@ export function SalaryRevisionPanel({ employeeCode }: { employeeCode: string }) 
     setBusy(true);
     try {
       const r = await apiClient.saveSalaryRevision(employeeCode, { id: sel === "new" ? undefined : String(sel), effectiveFrom: eff, payoutMonth: payout, revised: body, remarks, notes });
-      toast.success(r.data.arrearAmount ? `Saved. Arrears ${inr(r.data.arrearAmount)} for ${r.data.arrearMonths.length} month(s) will be paid in ${mLabel(payout)}.` : "Salary revision saved.");
+      toast.success(r.data.arrearAmount ? `Saved. Arrears ${inr(r.data.arrearAmount)} for ${r.data.arrearMonths.length} month(s) are ready for ${mLabel(payout)} - Process Payroll > With arrears to pay them.` : "Salary revision saved.");
       await load(r.data.id);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); } finally { setBusy(false); }
   }
@@ -151,7 +150,7 @@ export function SalaryRevisionPanel({ employeeCode }: { employeeCode: string }) 
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 border-t border-gray-100 dark:border-gray-800">
             <label className="flex flex-col gap-1 text-sm text-gray-600">Effective From
-              {editable ? <CustomDatePicker value={eff} onChange={setEff} /> : <span className="font-medium text-gray-900">{dLabel(eff)}</span>}</label>
+              {editable ? <input type="date" value={eff} onChange={(e) => setEff(e.target.value)} className="h-10 px-3 rounded-md border border-gray-300 bg-white text-sm" /> : <span className="font-medium text-gray-900">{dLabel(eff)}</span>}</label>
             <label className="flex flex-col gap-1 text-sm text-gray-600">Payout Month <span className="text-[11px] text-gray-400">arrears for months before it (already paid with the old salary) are added here</span>
               <select disabled={!editable} value={payout} onChange={(e) => setPayout(e.target.value)} className="h-10 px-3 rounded-md border border-gray-300 bg-white text-sm">
                 {months().map((m) => <option key={m} value={m}>{mLabel(m)}</option>)}
@@ -163,7 +162,7 @@ export function SalaryRevisionPanel({ employeeCode }: { employeeCode: string }) 
           </div>
           {cur && cur.arrearAmount ? (
             <div className="mx-4 mb-3 rounded-lg px-3 py-2 text-sm" style={{ background: "#eff6ff", color: "#1e40af" }}>
-              {cur.arrearStatus === "APPLIED" ? "Arrears had been processed for this revision!" : "Arrears will be added when the payout month is processed."} {inr(cur.arrearAmount)} for {cur.arrearMonths.map((m) => mLabel(m.month)).join(", ")}, paid in {mLabel(cur.payoutMonth)}.
+              {cur.arrearStatus === "APPLIED" ? "Arrears had been processed for this revision!" : "Arrears are pending - they are paid when the payout month is processed 'With arrears'."} {inr(cur.arrearAmount)} for {cur.arrearMonths.map((m) => mLabel(m.month)).join(", ")}, paid in {mLabel(cur.payoutMonth)}.
             </div>
           ) : null}
           {editable && (

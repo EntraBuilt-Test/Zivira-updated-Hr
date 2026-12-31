@@ -5,6 +5,7 @@
 // Payout Details / Employee Details / month switches (Payroll Inputs lock, Employee View release, Payroll lock)
 // and the cards Negative Salary, Stop Salary Processing, Settled Employees, Hold Salary Payout,
 // Payout Pending and Locations Without PT State.
+import { ProcessPayrollChoice } from "@/components/ProcessPayrollChoice";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
@@ -149,17 +150,18 @@ export default function PayrollOverviewPage() {
   const [y, mm] = month.split("-").map(Number);
   const lastDay = new Date(y, mm, 0).getDate();
 
-  async function processPayroll() {
-    if (!confirm(`Process payroll for ${FULL[mm - 1]} ${y}?\n\nNew rows are made for employees without one; draft rows get their LWP updated. Approved / locked rows are not changed.`)) return;
+  const [askProcess, setAskProcess] = useState(false);
+  async function processPayroll(includeArrears = true) {
+    setAskProcess(false);
     setBusy("process");
     const started = Date.now();
     setProc({ state: "running", text: `Processing payroll for ${FULL[mm - 1]} ${y}... please wait, do not close this page.`, started });
     try {
-      const r = await apiClient.generatePayrollRun(month);
+      const r = await apiClient.generatePayrollRun(month, undefined, includeArrears);
       const refreshed = Array.isArray((r as { refreshed?: unknown }).refreshed) ? ((r as { refreshed?: unknown[] }).refreshed ?? []).length : 0;
       await load(month);
       const secs = Math.round((Date.now() - started) / 1000);
-      const msg = `Payroll processed for ${FULL[mm - 1]} ${y} in ${secs}s - ${r.data.length} new row(s)${refreshed ? `, ${refreshed} row(s) updated` : ""}.`;
+      const msg = `Payroll processed ${includeArrears ? "with" : "without"} arrears for ${FULL[mm - 1]} ${y} in ${secs}s - ${r.data.length} new row(s)${refreshed ? `, ${refreshed} row(s) updated` : ""}.`;
       setProc({ state: "done", text: msg, started });
       try { const st = await apiClient.payrollStatement(month); setDoneSummary(st.data.summary); } catch { /* summary is optional */ }
       toast.success("Payroll processing completed.");
@@ -322,7 +324,8 @@ export default function PayrollOverviewPage() {
               <span className="material-symbols-outlined text-[20px]">table_view</span>View Salary Statement
             </Link>
           )}
-          <button type="button" onClick={() => void processPayroll()} disabled={busy === "process" || locked || s?.inputsLocked} title={locked ? "Payroll is locked" : s?.inputsLocked ? "Payroll inputs are locked" : ""}
+          {askProcess && <ProcessPayrollChoice title={`Process payroll for ${FULL[mm - 1]} ${y}`} onPick={(w) => void processPayroll(w)} onClose={() => setAskProcess(false)} />}
+          <button type="button" onClick={() => setAskProcess(true)} disabled={busy === "process" || locked || s?.inputsLocked} title={locked ? "Payroll is locked" : s?.inputsLocked ? "Payroll inputs are locked" : ""}
             className="flex items-center gap-2 h-11 px-5 rounded-lg bg-gradient-to-br from-primary-container to-primary text-on-primary font-label-lg text-label-lg shadow-sm disabled:opacity-50">
             <span className="material-symbols-outlined text-[20px]">play_arrow</span>{busy === "process" ? "Processing…" : "Process Payroll"}
           </button>

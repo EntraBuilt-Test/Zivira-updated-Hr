@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { apiClient, type Employee, type PayrollRun, type PayrollMonthSettings } from "@/lib/api-client";
 import { PayrollNav } from "@/components/PayrollNav";
+import { ProcessPayrollChoice } from "@/components/ProcessPayrollChoice";
 
 const FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -136,7 +137,7 @@ export default function PayrollSalaryPage() {
       { key: "ded", label: "TOTAL DEDUCTIONS", total: sum(ded), lines: ded, level: 1 },
       { key: "arrears", label: "ARREARS", total: n(run.arrears), level: 1, lines: [
         ...((rev?.current ?? []).length
-          ? rev!.current.map((c) => ({ label: `LOP Reversal - ${c.days} day${c.days === 1 ? "" : "s"} of ${MON[Number(c.sourceMonth.slice(5, 7)) - 1]} ${c.sourceMonth.slice(0, 4)}`, value: c.amount }))
+          ? rev!.current.map((c) => ({ label: `LOP Reversal - ${c.days} day${c.days === 1 ? "" : "s"} of ${MON[Number(c.sourceMonth.slice(5, 7)) - 1]} ${c.sourceMonth.slice(0, 4)}${c.status === "PENDING" ? " (pending - Process with arrears)" : ""}`, value: c.amount }))
           : [{ label: "LOP Reversal", value: 0 }]),
         ...(n(run.arrears) - (rev?.current ?? []).filter((c) => c.status === "APPLIED").reduce((t, c) => t + c.amount, 0) ? [{ label: "Other arrears", value: n(run.arrears) - (rev?.current ?? []).filter((c) => c.status === "APPLIED").reduce((t, c) => t + c.amount, 0) }] : [])
       ] },
@@ -157,11 +158,13 @@ export default function PayrollSalaryPage() {
     .filter((g) => !q || g.lines.length || g.label.toLowerCase().includes(q.toLowerCase()));
   const allOpen = groups.filter((g) => g.lines.length).every((g) => openG.has(g.key));
 
-  async function processOne() {
+  const [askProcess, setAskProcess] = useState(false);
+  async function processOne(includeArrears = true) {
     if (!emp) return;
+    setAskProcess(false);
     setBusy(true);
     try {
-      const r = await apiClient.generatePayrollRun(month, emp.employeeCode);
+      const r = await apiClient.generatePayrollRun(month, emp.employeeCode, includeArrears);
       const refreshed = Array.isArray((r as { refreshed?: unknown }).refreshed) ? ((r as { refreshed?: unknown[] }).refreshed ?? []).length : 0;
       toast.success(r.data.length ? `Payroll processed for ${emp.name}.` : refreshed ? "LWP updated." : run ? "Already processed - nothing changed (approved / locked rows are not changed)." : "Not processed - check the employee has an active salary structure (Update Salary).");
       await load(month);
@@ -192,7 +195,7 @@ export default function PayrollSalaryPage() {
     setRevBusy(true);
     try {
       const r = await apiClient.setLopReversal(month, { employeeCode: emp.employeeCode, sourceMonth: revSrc, days: d, reason: revReason || undefined });
-      toast.success(d ? `LOP reversal saved: ${d} day(s) = ₹${r.data.amount.toLocaleString("en-IN")} added to ${FULL[mm - 1]} salary.` : "LOP reversal removed.");
+      toast.success(d ? `LOP reversal saved: ${d} day(s) = ₹${r.data.amount.toLocaleString("en-IN")}. Click Process Payroll > With arrears to add it to ${FULL[mm - 1]} salary.` : "LOP reversal removed.");
       setRevOpen(false); await load(month); loadRev();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); } finally { setRevBusy(false); }
   }
@@ -230,7 +233,8 @@ export default function PayrollSalaryPage() {
           <div className="flex flex-wrap gap-2">
             <Link href={`/employees/${encodeURIComponent(emp.employeeCode)}/payslip`} className={`${btnO} text-on-primary bg-gradient-to-br from-primary-container to-primary border-transparent`}>Preview Payslip</Link>
             <Link href={`/employees/${encodeURIComponent(emp.employeeCode)}/payroll`} className={btnO} style={{ borderColor: "#ea580c", color: "#ea580c" }}>Update Salary</Link>
-            <button type="button" onClick={() => void processOne()} disabled={busy || Boolean(stopped) || Boolean(settings?.inputsLocked || settings?.payrollLocked)}
+            {askProcess && <ProcessPayrollChoice title={`Process payroll · ${emp.name} · ${FULL[mm - 1]} ${y}`} onPick={(w) => void processOne(w)} onClose={() => setAskProcess(false)} />}
+            <button type="button" onClick={() => setAskProcess(true)} disabled={busy || Boolean(stopped) || Boolean(settings?.inputsLocked || settings?.payrollLocked)}
               title={stopped ? "Salary processing is stopped for this month" : settings?.inputsLocked || settings?.payrollLocked ? "Payroll is locked for this month" : ""}
               className={`${btnO} text-on-primary bg-gradient-to-br from-primary-container to-primary border-transparent disabled:opacity-50`}>{busy ? "Processing…" : "Process Payroll"}</button>
           </div>

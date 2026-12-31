@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { getStoredUser, clearToken, apiClient } from "@/lib/api-client";
 
 export default function ESSLayout({ children }: { children: React.ReactNode }) {
@@ -12,6 +13,21 @@ export default function ESSLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     apiClient.essTeamLeave().then((r) => setTeamPending(r.data.teamSize ? r.data.leaves.filter((l) => l.status === "PENDING").length : null)).catch(() => setTeamPending(null));
   }, []);
+
+  // Dec 2026 -- onboarding is compulsory: until it is submitted the dashboard sends the employee back to the form;
+  // the Resignation Letter has 15 days from joining, then the dashboard is locked until it is uploaded.
+  const pathname = usePathname();
+  const [resignation, setResignation] = useState<{ pending: boolean; deadline: string | null; daysLeft: number | null; overdue: boolean } | null>(null);
+  const [gateOk, setGateOk] = useState(false);
+  useEffect(() => {
+    apiClient.essProfile().then((r) => {
+      const st = r.data.onboardingStatus;
+      if (["INITIATED", "EMAIL_SENT", "PASSWORD_CREATED", "IN_PROGRESS"].includes(st)) { window.location.href = "/onboarding/me/form"; return; }
+      if (r.data.resignation?.overdue) { window.location.href = "/onboarding/me/documents"; return; }
+      setResignation(r.data.resignation ?? null);
+      setGateOk(true);
+    }).catch(() => setGateOk(true));
+  }, [pathname]);
 
   useEffect(() => {
     const user = getStoredUser();
@@ -80,7 +96,13 @@ export default function ESSLayout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <main className="pt-16">
-        {children}
+        {resignation?.pending && !resignation.overdue && (
+          <div className="px-6 py-2 text-sm font-medium flex items-center justify-between gap-3" style={{ background: "#fff7ed", color: "#9a3412", borderBottom: "1px solid #fdba74" }}>
+            <span>Please upload your <strong>Resignation Letter</strong> from your previous company by <strong>{resignation.deadline ? new Date(resignation.deadline).toLocaleDateString("en-GB") : "-"}</strong>{resignation.daysLeft !== null ? ` (${Math.max(0, resignation.daysLeft)} day(s) left)` : ""}. After that your dashboard will be locked until it is uploaded.</span>
+            <Link href="/onboarding/me/documents" className="shrink-0 px-3 py-1 rounded-md text-white text-xs font-semibold" style={{ background: "#ea580c" }}>Upload now</Link>
+          </div>
+        )}
+        {gateOk ? children : <div className="p-10 text-center text-sm text-gray-400">Loading…</div>}
       </main>
     </div>
   );

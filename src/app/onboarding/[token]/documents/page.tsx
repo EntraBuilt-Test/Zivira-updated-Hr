@@ -65,6 +65,9 @@ export default function EmployeeDocumentUploadPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [busyDoc, setBusyDoc] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Dec 2026 -- Resignation Letter: may come up to 15 days after joining; after that the dashboard is locked until uploaded
+  const [resignation, setResignation] = useState<{ required: boolean; pending: boolean; deadline: string | null; daysLeft: number | null; overdue: boolean } | null>(null);
+  useEffect(() => { apiClient.essProfile().then((r) => setResignation(r.data.resignation ?? null)).catch(() => setResignation(null)); }, [onboarding]);
 
   const load = () => {
     setIsLoading(true);
@@ -133,7 +136,10 @@ export default function EmployeeDocumentUploadPage() {
   // it isn't "PENDING" any more, but it also isn't accepted, so treating
   // "not PENDING" as "ready" let a rejected file silently pass through
   // and left the Submit button clickable when it shouldn't have been.
-  const allUploaded = documents.length > 0 && documents.every((d) => d.status === "UPLOADED" || d.status === "VERIFIED");
+  const OPTIONAL = new Set(["Experience Letter", "Resignation Letter"]);
+  const allUploaded = documents.length > 0 && documents.every((d) => d.status === "UPLOADED" || d.status === "VERIFIED" || (OPTIONAL.has(d.name) && d.status === "PENDING"));
+  const submitted = onboarding?.status === "SUBMITTED" || onboarding?.status === "COMPLETED";
+  const dmy = (iso: string | null | undefined) => { if (!iso) return ""; const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex">
@@ -161,18 +167,23 @@ export default function EmployeeDocumentUploadPage() {
         <div className="max-w-3xl mx-auto">
           <div className="flex justify-between items-center mb-8">
             <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Upload Documents</h1>
-            {/* Testing helper (Dec 2026): skip to the dashboard; can be removed later. */}
-            <button type="button" onClick={() => router.push("/ess")} className="text-sm font-semibold text-gray-500 hover:text-orange-600 underline">Skip</button>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-8">
             <p className="text-gray-600 dark:text-gray-400 mb-6">Please upload clear PDF or image files for each required document.</p>
+            {resignation?.required && resignation.pending && (
+              <div className="mb-6 rounded-lg px-4 py-3 text-sm" style={resignation.overdue ? { background: "#fef2f2", color: "#991b1b", border: "1px solid #fca5a5" } : { background: "#fff7ed", color: "#9a3412", border: "1px solid #fdba74" }}>
+                {resignation.overdue
+                  ? <>Your 15 days to upload the <strong>Resignation Letter</strong> ended on <strong>{dmy(resignation.deadline)}</strong>. Upload it to open your dashboard.</>
+                  : <><strong>Resignation Letter</strong> (from your previous company): upload now, or within 15 days of joining - by <strong>{dmy(resignation.deadline)}</strong>. After that your dashboard is locked until it is uploaded.</>}
+              </div>
+            )}
 
             <div className="space-y-4">
               {documents.map((doc) => (
                 <div key={doc.name} className="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-800 rounded-lg">
                   <div>
-                    <h3 className="font-semibold text-gray-800 dark:text-gray-200">{doc.name} <span className="text-red-500">*</span></h3>
+                    <h3 className="font-semibold text-gray-800 dark:text-gray-200">{doc.name} {doc.name === "Resignation Letter" ? <span className="text-xs font-normal text-gray-500">(within 15 days of joining{resignation?.deadline ? `, by ${dmy(resignation.deadline)}` : ""})</span> : doc.name === "Experience Letter" ? <span className="text-xs font-normal text-gray-500">(if you worked before)</span> : <span className="text-red-500">*</span>}</h3>
                     {doc.status === "REJECTED" && doc.rejectReason ? (
                       <p className="text-sm text-red-500">Rejected — {doc.rejectReason}. Please re-upload.</p>
                     ) : (
@@ -199,7 +210,7 @@ export default function EmployeeDocumentUploadPage() {
                       <input
                         type="file"
                         className="hidden"
-                        disabled={busyDoc === doc.name || onboarding?.status === "SUBMITTED" || onboarding?.status === "COMPLETED"}
+                        disabled={busyDoc === doc.name || (submitted && doc.name !== "Resignation Letter")}
                         onChange={(e) => handleUpload(doc.name, e.target.files?.[0] ?? null)}
                       />
                     </label>
@@ -210,6 +221,12 @@ export default function EmployeeDocumentUploadPage() {
 
             <div className="pt-8 mt-8 border-t border-gray-100 dark:border-gray-800 flex justify-between items-center">
               <Link href="/onboarding/me/form" className="text-gray-500 dark:text-gray-400 font-medium hover:text-gray-700 dark:text-gray-300">Back</Link>
+              {submitted && (
+                <button type="button" onClick={() => router.push("/ess")} disabled={Boolean(resignation?.overdue)}
+                  className="px-6 py-3 rounded-lg font-medium border border-orange-600 text-orange-600 hover:bg-orange-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                  {resignation?.overdue ? "Upload the Resignation Letter to continue" : "Go to Dashboard"}
+                </button>
+              )}
               <button
                 onClick={handleSubmit}
                 disabled={!allUploaded || isSubmitting || onboarding?.status === "SUBMITTED" || onboarding?.status === "COMPLETED"}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { apiClient, type Onboarding } from "@/lib/api-client";
+import { apiClient, clearToken, type Onboarding } from "@/lib/api-client";
 import { CustomDatePicker } from "@/components/CustomDatePicker";
 
 // Zivira_HR_Client_Requirement_1B.docx "FILL ONBOARDING" — Personal Info,
@@ -98,8 +98,11 @@ export default function OnboardingFormPage() {
     setIsSaving(true);
     try {
       await persistCurrentStep();
-      toast.success("Saved for later!");
-      router.push("/ess");
+      // Dec 2026 -- onboarding is compulsory: Save & Exit saves and signs out (the dashboard opens only after Submit).
+      toast.success("Saved. Log in again to continue your onboarding.");
+      clearToken();
+      document.cookie = "auth=; Max-Age=0; path=/;";
+      window.location.href = "/";
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to save");
     } finally {
@@ -219,8 +222,6 @@ export default function OnboardingFormPage() {
             >
               {isSaving ? "Saving…" : "Save & Exit"}
             </button>
-            {/* Testing helper (Dec 2026): skip without saving; can be removed later. */}
-            <button type="button" onClick={() => router.push("/ess")} className="ml-4 text-sm font-semibold text-gray-500 hover:text-orange-600 underline">Skip</button>
           </div>
 
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-8">

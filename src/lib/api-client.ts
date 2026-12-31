@@ -866,7 +866,7 @@ export const apiClient = {
   // Employee Self-Service (ESS) — Zivira_HR_Client_Requirement_1B.docx
   // Employee Login portal. Every call here is scoped to the logged-in
   // employee's own records by the backend (requireEmployee).
-  essProfile: () => request<Employee & { onboardingStatus: string }>("/ess/profile"),
+  essProfile: () => request<Employee & { onboardingStatus: string; resignation?: { required: boolean; pending: boolean; deadline: string | null; daysLeft: number | null; overdue: boolean } }>("/ess/profile"),
   essOnboarding: () => request<Onboarding>("/ess/onboarding"),
   essSaveOnboarding: (input: Partial<Pick<Onboarding, "personal" | "address" | "education" | "experience" | "bank" | "statutory">>) =>
     request<Onboarding>("/ess/onboarding", { method: "PUT", body: JSON.stringify(input) }),

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { apiClient, type HrUploadLogRow, type HrUploadResult } from "@/lib/api-client";
 import { Dropdown } from "@/components/Dropdown";
 
-type ToolKey = "hr-employee-master" | "hr-ctc-revision" | "hr-leave-entitlement" | "field-force" | "leave-bulk-upload" | "holiday-fixation";
+type ToolKey = "hr-employee-master" | "hr-ctc-revision" | "hr-leave-entitlement" | "leave-bulk-upload" | "holiday-fixation";
 const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: string[] }[] = [
   {
     key: "hr-employee-master", tab: "Employee Master (HR sheet)", title: "Employee Master - HR master sheet (all details)", sheet: "HR_Employee_Master",
@@ -40,15 +40,6 @@ const TOOLS: { key: ToolKey; title: string; tab: string; sheet: string; notes: s
       "Employee Name is only for checking. An empty CL / PL / SL / LOP cell leaves that number as it is.",
       "Uploading again replaces the numbers. Balance = eligibility minus APPROVED leave of that year (calculated automatically).",
       "The same numbers show in HR > Leave Entitlement, and as the balance in the Field / Manager apps."
-    ]
-  },
-  {
-    key: "field-force", tab: "Employees (Salesforce)", title: "Salesforce Upload - add / update employees", sheet: "UPL_SalesForce",
-    notes: [
-      "Sheet name must be 'UPL_SalesForce' (download the format below).",
-      "New employees get a login automatically: username = employee code (small letters), password = 'password'.",
-      "Reporting Manager can be the manager's employee code or exact name.",
-      "Don't use special formats (colours, merged cells) in the Excel file."
     ]
   },
   {
@@ -126,7 +117,7 @@ function ToolPanel({ tool }: { tool: (typeof TOOLS)[number] }) {
                 className="text-sm file:mr-3 file:px-4 file:py-1.5 file:rounded-md file:border file:border-orange-500 file:bg-orange-50 file:text-orange-700 file:font-semibold file:cursor-pointer"
               />
             </label>
-            {(tool.key === "field-force" || tool.key === "hr-employee-master") && (
+            {tool.key === "hr-employee-master" && (
               <label className="flex items-start gap-2 text-sm rounded-lg p-2.5" style={{ color: "#b91c1c", background: "#fef2f2", border: "1px solid #fecaca" }}>
                 <input type="checkbox" className="mt-0.5" checked={deactivate} onChange={(e) => setDeactivate(e.target.checked)} />
                 <span>
@@ -218,7 +209,7 @@ export default function BulkUploadPage() {
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: ORANGE }}>Moved from Admin</span>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Bulk Upload</h1>
-          <p className="text-sm text-gray-500">Upload employees, leave balances and holidays from Excel. Admin can no longer do these uploads.</p>
+          <p className="text-sm text-gray-500">All employees come in through the Employee Master (HR master sheet, with its CTC tab). Leave and holidays have their own uploads. Admin can no longer do these uploads.</p>
         </div>
         <Link href="/employees" className="px-4 h-10 inline-flex items-center rounded-md border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">← Back to Employee Directory</Link>
       </div>
